@@ -1,5 +1,3 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '') || 'http://localhost:3002';
-
 export const CATEGORIAS = [
   'Audiovisual',
   'Causa Social',
@@ -15,6 +13,13 @@ export const CATEGORIAS = [
   'Outros',
 ] as const;
 
+export function getApiBase(): string {
+  if (import.meta.env.VITE_API_URL !== undefined) {
+    return import.meta.env.VITE_API_URL.replace(/\/$/, '');
+  }
+  return 'http://localhost:3002';
+}
+
 export function isSafeHttpUrl(value?: string): boolean {
   if (!value || typeof value !== 'string') return false;
   try {
@@ -27,7 +32,7 @@ export function isSafeHttpUrl(value?: string): boolean {
 
 export function resolveAssetUrl(
   url?: string | string[],
-  fallback = 'https://via.placeholder.com/300x200'
+  fallback = 'https://via.placeholder.com/400x260?text=CInscreve'
 ): string {
   const candidate = Array.isArray(url) ? url[0] : url;
   if (!candidate || typeof candidate !== 'string') return fallback;
@@ -37,17 +42,7 @@ export function resolveAssetUrl(
     return trimmed;
   }
   if (trimmed.startsWith('/assets/')) {
-    const base = import.meta.env.VITE_API_URL !== undefined
-      ? import.meta.env.VITE_API_URL.replace(/\/$/, '')
-      : 'http://localhost:3002';
-    return `${base}${trimmed}`;
+    return `${getApiBase()}${trimmed}`;
   }
   return trimmed;
-}
-
-export function getApiBase(): string {
-  if (import.meta.env.VITE_API_URL !== undefined) {
-    return import.meta.env.VITE_API_URL.replace(/\/$/, '');
-  }
-  return 'http://localhost:3002';
 }

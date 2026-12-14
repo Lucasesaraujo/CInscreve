@@ -155,4 +155,42 @@ describe('User Session Flow & Token Rotation', () => {
 
     expect(response.status).toBe(403);
   });
+
+  it('should authenticate with ENABLE_DEV_AUTH=true and reject wrong password', async () => {
+    const previousDevAuth = process.env.ENABLE_DEV_AUTH;
+    const previousExtUrl = process.env.EXTERNAL_AUTH_API_URL;
+    process.env.ENABLE_DEV_AUTH = 'true';
+    delete process.env.EXTERNAL_AUTH_API_URL;
+
+    try {
+      const okRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'ong1@gmail.com', password: '123456' });
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.usuario.email).toBe('ong1@gmail.com');
+      expect(okRes.headers['set-cookie']).toBeDefined();
+
+      const badRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'ong1@gmail.com', password: 'wrong' });
+      expect(badRes.status).toBe(503);
+    } finally {
+      process.env.ENABLE_DEV_AUTH = previousDevAuth;
+      if (previousExtUrl !== undefined) {
+        process.env.EXTERNAL_AUTH_API_URL = previousExtUrl;
+      }
+    }
+  });
+
+  it('should enforce atomic refresh token rotation under concurrent requests', async () => {
+    const authData = await createUserAndToken('concurrent_refresh_user');
+
+    const [resA, resB] = await Promise.all([
+      request(app).post('/api/auth/refresh').set('Cookie', authData.cookies),
+      request(app).post('/api/auth/refresh').set('Cookie', authData.cookies),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort();
+    expect(statuses).toEqual([200, 403]);
+  });
 });

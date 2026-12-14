@@ -93,6 +93,10 @@ export async function validarEditalService(idEdital: string, userId: string): Pr
     throw createHttpError('Edital não encontrado', 404);
   }
 
+  if (edital.status !== 'ativo') {
+    throw createHttpError('Apenas editais ativos podem receber validações ou denúncias.', 400);
+  }
+
   const userIdStr = userId.toString();
 
   if (edital.sugeridoPor?.toString() === userIdStr) {
@@ -124,11 +128,19 @@ export async function validarEditalService(idEdital: string, userId: string): Pr
   return atualizado;
 }
 
-export async function buscarEditalByIdService(idEdital: string, usuarioId?: string) {
+export async function buscarEditalByIdService(
+  idEdital: string,
+  usuarioId?: string,
+  userRole: UserRole = 'user'
+) {
   try {
     const edital = await Edital.findById(idEdital).select('-__v');
 
     if (!edital) {
+      return null;
+    }
+
+    if (edital.status !== 'ativo' && userRole !== 'admin') {
       return null;
     }
 
@@ -301,6 +313,10 @@ export async function denunciarEditalService(editalId: string, userId: string) {
     if (!edital) {
       logger.warn(`Edital com ID ${editalId} não encontrado para denúncia.`);
       throw createHttpError('Edital não encontrado', 404);
+    }
+
+    if (edital.status !== 'ativo') {
+      throw createHttpError('Apenas editais ativos podem receber validações ou denúncias.', 400);
     }
 
     const userIdStr = userId.toString();

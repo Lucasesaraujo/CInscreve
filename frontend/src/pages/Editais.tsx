@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useEffect, useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   buscarEditais,
   getEditaisValidados,
@@ -7,81 +7,94 @@ import {
   getEditaisNaoValidados,
 } from '../services/apiEditais';
 import { CATEGORIAS, resolveAssetUrl } from '../services/apiConfig';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Footer from '../components/Footer';
 import Input from '../components/Input';
 import Botao from '../components/Botao';
 import Tipografia from '../components/Tipografia';
-import Card from '../components/Card';
+import Card, { type ExtendedCardProps } from '../components/Card';
 import Carrossel from '../components/Carrossel';
 import SkeletonCard from '../components/SkeletonCard';
-import { Search, ChevronDown } from 'lucide-react';
+import { RotateCcw, Search, X } from 'lucide-react';
 import Logo from '../assets/editais.webp';
-import type { CardProps, Edital } from '../types/models';
+import type { Edital } from '../types/models';
 
 const PAGE_SIZE = 9;
 
-function formatarEditalParaCard(edital: Edital): CardProps {
+function formatarEditalParaCard(edital: Edital): ExtendedCardProps {
   return {
     variante: 'simples',
     titulo: edital.nome,
     instituicao: edital.organizacao,
     descricao: edital.descricao,
-    imagem: resolveAssetUrl(edital.imagem?.[0], 'https://via.placeholder.com/400x300'),
+    imagem: resolveAssetUrl(edital.imagem?.[0], 'https://via.placeholder.com/400x260?text=CInscreve'),
     area: edital.categoria || 'Outros',
+    validado: edital.validado,
+    dataFim: edital.periodoInscricao?.fim,
     _id: edital._id || 'Erro',
   };
 }
 
 export default function EditalPage() {
   const location = useLocation();
-  const tipoRecebido = (location.state as { tipo?: string } | null)?.tipo || '';
+  const navigate = useNavigate();
+  const tipoInicial = (location.state as { tipo?: string } | null)?.tipo || '';
 
+  const [tipoAtivo, setTipoAtivo] = useState(tipoInicial);
   const [termoBusca, setTermoBuscado] = useState('');
   const [termoDebounced, setTermoDebounced] = useState('');
   const [categoriaSelecionada, setCategoriaSelecionada] = useState('');
-  const [paginaBusca, setPaginaBusca] = useState(1);
-  const [acumuladosBusca, setAcumuladosBusca] = useState<CardProps[]>([]);
+
+  useEffect(() => {
+    setTipoAtivo(tipoInicial);
+  }, [tipoInicial]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setTermoDebounced(termoBusca.trim());
-      setPaginaBusca(1);
-      setAcumuladosBusca([]);
     }, 350);
     return () => clearTimeout(timer);
   }, [termoBusca]);
 
-  const emModoFiltro = Boolean(termoDebounced || categoriaSelecionada || tipoRecebido);
+  const emModoFiltro = Boolean(termoDebounced || categoriaSelecionada || tipoAtivo);
 
-  const { data: validadosData, isLoading: loadingValidados } = useQuery({
+  const { data: validadosData, isLoading: loadingValidados, isError: errValidados } = useQuery({
     queryKey: ['editais', 'validados'],
     queryFn: () => getEditaisValidados(12),
     enabled: !emModoFiltro,
   });
 
-  const { data: destaqueData, isLoading: loadingDestaque } = useQuery({
+  const { data: destaqueData, isLoading: loadingDestaque, isError: errDestaque } = useQuery({
     queryKey: ['editais', 'destaque'],
     queryFn: () => getEditaisDestaque(6),
     enabled: !emModoFiltro,
   });
 
-  const { data: naoValidadosData, isLoading: loadingNaoValidados } = useQuery({
+  const { data: naoValidadosData, isLoading: loadingNaoValidados, isError: errNaoValidados } = useQuery({
     queryKey: ['editais', 'nao-validados'],
     queryFn: () => getEditaisNaoValidados(12),
     enabled: !emModoFiltro,
   });
 
-  const { data: buscaData, isLoading: loadingBusca } = useQuery({
-    queryKey: ['editais', 'busca', termoDebounced, categoriaSelecionada, tipoRecebido, paginaBusca],
-    queryFn: async () => {
-      if (tipoRecebido && !termoDebounced && !categoriaSelecionada) {
-        if (tipoRecebido === 'destaque') {
+  const {
+    data: buscaInfiniteData,
+    isLoading: loadingBusca,
+    isError: isBuscaError,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    refetch: refetchBusca,
+  } = useInfiniteQuery({
+    queryKey: ['editais', 'busca', termoDebounced, categoriaSelecionada, tipoAtivo],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
+      if (tipoAtivo && !termoDebounced && !categoriaSelecionada) {
+        if (tipoAtivo === 'destaque') {
           return getEditaisDestaque(24);
         }
         return buscarEditais(
-          { validado: tipoRecebido === 'validados' },
-          { page: paginaBusca, limit: PAGE_SIZE }
+          { validado: tipoAtivo === 'validados' },
+          { page: pageParam, limit: PAGE_SIZE }
         );
       }
 
@@ -90,60 +103,51 @@ export default function EditalPage() {
           nome: termoDebounced || undefined,
           area: categoriaSelecionada || undefined,
         },
-        { page: paginaBusca, limit: PAGE_SIZE }
+        { page: pageParam, limit: PAGE_SIZE }
       );
     },
+    getNextPageParam: (lastPage) =>
+      lastPage.paginaAtual < lastPage.totalPaginas ? lastPage.paginaAtual + 1 : undefined,
     enabled: emModoFiltro,
   });
 
-  useEffect(() => {
-    if (!buscaData?.editais) return;
-    const novosCards = buscaData.editais.map(formatarEditalParaCard);
-
-    if (paginaBusca === 1) {
-      setAcumuladosBusca(novosCards);
-      return;
-    }
-
-    setAcumuladosBusca((prev) => {
-      const mapa = new Map<string, CardProps>();
-      [...prev, ...novosCards].forEach((c) => {
-        if (c._id) mapa.set(c._id, c);
+  const resultadosFiltrados: ExtendedCardProps[] = (() => {
+    if (!buscaInfiniteData?.pages) return [];
+    const mapa = new Map<string, ExtendedCardProps>();
+    buscaInfiniteData.pages.forEach((page) => {
+      page.editais.forEach((edital) => {
+        mapa.set(edital._id, formatarEditalParaCard(edital));
       });
-      return Array.from(mapa.values());
     });
-  }, [buscaData, paginaBusca]);
+    return Array.from(mapa.values());
+  })();
 
-  const temMaisPaginas = Boolean(buscaData && paginaBusca < buscaData.totalPaginas);
+  const totalResultados = buscaInfiniteData?.pages?.[0]?.total ?? resultadosFiltrados.length;
+
+  const limparFiltros = () => {
+    setTermoBuscado('');
+    setTermoDebounced('');
+    setCategoriaSelecionada('');
+    setTipoAtivo('');
+  };
 
   const cardsValidados = (validadosData?.editais || []).map(formatarEditalParaCard);
   const cardsDestaque = (destaqueData?.editais || []).map(formatarEditalParaCard);
   const cardsNaoValidados = (naoValidadosData?.editais || []).map(formatarEditalParaCard);
 
-  const statusMensagem = (() => {
-    if (termoDebounced || categoriaSelecionada) {
-      if (!loadingBusca && acumuladosBusca.length === 0) {
-        return 'Nenhum edital encontrado com os critérios selecionados.';
-      }
-      return `Resultados para: ${termoDebounced || 'sem termo'} + área: ${categoriaSelecionada || 'todas'}`;
-    }
-    if (tipoRecebido === 'validados') return 'Editais do tipo: Validados';
-    if (tipoRecebido === 'destaque') return 'Editais do tipo: Em destaque';
-    if (tipoRecebido === 'nao-validados') return 'Editais do tipo: Não validados';
-    return '';
-  })();
-
   return (
-    <section className="relative text-zinc-800 w-full min-h-screen bg-[#C7E5FD] pt-16">
-      <section className="w-full bg-[#f0f7fd] py-16 md:py-24 relative overflow-hidden">
-        <div className="flex flex-col md:flex-row items-center gap-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="w-full md:w-1/2 z-10">
-            <Tipografia tipo="titulo" className="mb-6 text-gray-800 text-3xl sm:text-5xl">
+    <section className="flex flex-col text-ink w-full min-h-screen bg-surface pt-16">
+      {/* Hero de Busca */}
+      <section className="w-full bg-gradient-to-br from-brand-50 via-white to-slate-50 border-b border-border-subtle py-12 sm:py-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-7 space-y-5">
+            <Tipografia tipo="overline">Catálogo de Oportunidades</Tipografia>
+            <Tipografia tipo="display" className="text-3xl sm:text-5xl">
               Oportunidades diversas em um só lugar
             </Tipografia>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mt-6">
-              <div className="flex w-full max-w-lg items-center">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="flex flex-1 items-center gap-2">
                 <Input
                   tipo="text"
                   valor={termoBusca}
@@ -151,140 +155,174 @@ export default function EditalPage() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       setTermoDebounced(termoBusca.trim());
-                      setPaginaBusca(1);
                     }
                   }}
-                  placeholder="Pesquisar editais..."
+                  placeholder="Buscar por nome, instituição ou tema..."
                   tamanho="pesquisa"
                   containerClassName="flex-1"
-                  className="rounded-r-none !border-r-0 !py-2 !text-sm"
                 />
                 <Botao
                   variante="azul-escuro"
-                  className="rounded-l-none px-3 py-[0.44rem] !w-10 flex items-center justify-center h-[40px] -ml-px cursor-pointer"
-                  onClick={() => {
-                    setTermoDebounced(termoBusca.trim());
-                    setPaginaBusca(1);
-                  }}
+                  className="h-[42px] px-4"
+                  onClick={() => setTermoDebounced(termoBusca.trim())}
                   aria-label="Pesquisar"
                 >
                   <Search className="w-4 h-4" />
                 </Botao>
               </div>
 
-              <div className="relative w-full sm:w-2/3 sm:max-w-xs rounded-md shadow-sm overflow-hidden">
-                <select
-                  aria-label="Filtrar por área"
-                  className="w-full h-[40px] appearance-none bg-white border-none py-2 pl-4 pr-12 text-gray-700 focus:ring-0 cursor-pointer"
-                  value={categoriaSelecionada}
-                  onChange={(e) => {
-                    setCategoriaSelecionada(e.target.value);
-                    setPaginaBusca(1);
-                    setAcumuladosBusca([]);
-                  }}
-                >
-                  <option value="">Escolha uma área...</option>
-                  {CATEGORIAS.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-                <div className="absolute right-0 top-0 h-full w-[22%] pointer-events-none">
-                  <Botao
-                    variante="azul-escuro"
-                    className="h-full w-full !rounded-none flex items-center justify-center"
-                  >
-                    <ChevronDown className="w-5 h-5" />
-                  </Botao>
-                </div>
-              </div>
+              <select
+                aria-label="Filtrar por área"
+                className="h-[42px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-ink cursor-pointer focus:ring-2 focus:ring-brand-700"
+                value={categoriaSelecionada}
+                onChange={(e) => setCategoriaSelecionada(e.target.value)}
+              >
+                <option value="">Todas as áreas</option>
+                {CATEGORIAS.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {statusMensagem && (
-              <Tipografia tipo="texto" className="text-gray-700 mt-4">
-                {statusMensagem}
-              </Tipografia>
-            )}
+            {/* Chips de Acesso Rápido */}
+            <div className="flex flex-wrap items-center gap-2">
+              {['Tecnologia', 'Cultura', 'Educação', 'Meio Ambiente', 'Saúde'].map((cat) => {
+                const selected = categoriaSelecionada === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoriaSelecionada(selected ? '' : cat)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer border ${
+                      selected
+                        ? 'bg-brand-900 text-white border-brand-900'
+                        : 'bg-white text-ink-secondary border-slate-200 hover:border-brand-700 hover:text-brand-800'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+
+              {emModoFiltro && (
+                <button
+                  type="button"
+                  onClick={limparFiltros}
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-danger bg-red-50 border border-red-200 hover:bg-red-100 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" /> Limpar filtros
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="hidden md:block absolute top-0 right-0 bottom-0 left-auto w-full max-w-[700px] z-0 overflow-hidden">
-            <div className="relative h-full w-full">
-              <div className="absolute left-0 top-0 bottom-0 w-24 bg-gradient-to-r from-[#f0f7fd] via-[#f0f7fde6] to-transparent z-10 pointer-events-none" />
+          <div className="hidden lg:block lg:col-span-5">
+            <div className="overflow-hidden rounded-2xl border border-border-subtle shadow-md h-64">
               <img
                 src={Logo}
-                alt="imagem ilustrativa"
-                className="h-[384px] w-full object-cover object-left"
+                alt="Ilustração da página de editais"
+                className="w-full h-full object-cover"
               />
             </div>
           </div>
         </div>
       </section>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {emModoFiltro ? (
-          <section className="mt-8">
-            <Tipografia tipo="subtitulo" className="mb-6 capitalize font-bold">
-              {tipoRecebido === 'validados' && !termoDebounced && !categoriaSelecionada && 'Editais validados'}
-              {tipoRecebido === 'destaque' && !termoDebounced && !categoriaSelecionada && 'Editais em destaque'}
-              {tipoRecebido === 'nao-validados' && !termoDebounced && !categoriaSelecionada && 'Editais esperando validação'}
-              {(termoDebounced || categoriaSelecionada || !tipoRecebido) && 'Editais encontrados'}
-            </Tipografia>
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <Tipografia tipo="subtitulo" className="font-bold">
+                  {tipoAtivo === 'validados' && !termoDebounced && !categoriaSelecionada && 'Editais validados'}
+                  {tipoAtivo === 'destaque' && !termoDebounced && !categoriaSelecionada && 'Editais em destaque'}
+                  {tipoAtivo === 'nao-validados' && !termoDebounced && !categoriaSelecionada && 'Editais esperando validação'}
+                  {(termoDebounced || categoriaSelecionada || !tipoAtivo) && 'Editais encontrados'}
+                </Tipografia>
+                {!loadingBusca && !isBuscaError && (
+                  <p className="text-sm text-ink-muted mt-0.5">
+                    {totalResultados} {totalResultados === 1 ? 'resultado encontrado' : 'resultados encontrados'}
+                  </p>
+                )}
+              </div>
+            </div>
 
-            {loadingBusca && paginaBusca === 1 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 mt-10 justify-items-center">
+            {loadingBusca ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 justify-items-center">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <SkeletonCard key={idx} />
                 ))}
               </div>
-            ) : acumuladosBusca.length === 0 ? (
-              <p className="text-center text-gray-700 py-12">
-                Nenhum edital encontrado para os filtros atuais.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 mt-10 justify-items-center">
-                {acumuladosBusca.map((edital) => (
-                  <Card key={edital._id} {...edital} />
-                ))}
-              </div>
-            )}
-
-            {temMaisPaginas && (
-              <div className="flex justify-center mt-16 mb-0">
-                <Botao
-                  className="cursor-pointer"
-                  variante="azul-escuro"
-                  disabled={loadingBusca}
-                  onClick={() => setPaginaBusca((prev) => prev + 1)}
-                >
-                  {loadingBusca ? 'Carregando...' : 'Carregar mais'}
+            ) : isBuscaError ? (
+              <div className="rounded-2xl bg-white border border-red-200 p-10 text-center">
+                <p className="text-danger font-semibold mb-4">
+                  Não foi possível carregar os editais. Verifique sua conexão.
+                </p>
+                <Botao variante="azul-escuro" onClick={() => void refetchBusca()}>
+                  <RotateCcw className="w-4 h-4" /> Tentar novamente
                 </Botao>
               </div>
+            ) : resultadosFiltrados.length === 0 ? (
+              <div className="rounded-2xl bg-white border border-border-subtle p-12 text-center space-y-4">
+                <p className="font-display text-lg font-bold text-ink">
+                  Nenhum edital encontrado para os filtros atuais
+                </p>
+                <p className="text-sm text-ink-muted max-w-md mx-auto">
+                  Tente ajustar o termo de busca, remover a área selecionada ou contribuir sugerindo uma nova oportunidade.
+                </p>
+                <div className="flex justify-center gap-3">
+                  <Botao variante="cinza" onClick={limparFiltros}>
+                    Limpar filtros
+                  </Botao>
+                  <Botao variante="azul-escuro" onClick={() => navigate('/sugerir')}>
+                    Sugerir edital
+                  </Botao>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 justify-items-center">
+                  {resultadosFiltrados.map((edital) => (
+                    <Card key={edital._id} {...edital} />
+                  ))}
+                </div>
+
+                {hasNextPage && (
+                  <div className="flex justify-center mt-12">
+                    <Botao
+                      variante="azul-escuro"
+                      loading={isFetchingNextPage}
+                      onClick={() => void fetchNextPage()}
+                    >
+                      {isFetchingNextPage ? 'Carregando...' : 'Carregar mais editais'}
+                    </Botao>
+                  </div>
+                )}
+              </>
             )}
           </section>
         ) : (
-          <>
-            <div className="mb-10 w-full">
-              <Carrossel titulo="Editais em Destaque" cards={cardsDestaque} tipo="destaque" loading={loadingDestaque} />
-            </div>
-            <div className="mb-10 w-full">
-              <Carrossel titulo="Editais Validados" cards={cardsValidados} tipo="validados" loading={loadingValidados} />
-            </div>
-            <div className="mb-0 w-full">
-              <Carrossel
-                titulo="Editais esperando validação"
-                cards={cardsNaoValidados}
-                tipo="nao-validados"
-                loading={loadingNaoValidados}
-              />
-            </div>
-          </>
+          <div className="space-y-10">
+            {(errDestaque || errValidados || errNaoValidados) && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm font-medium text-warning">
+                Algumas seções não puderam ser carregadas no momento. Tente atualizar a página.
+              </div>
+            )}
+            <Carrossel titulo="Editais em Destaque" cards={cardsDestaque} tipo="destaque" loading={loadingDestaque} />
+            <Carrossel titulo="Editais Validados" cards={cardsValidados} tipo="validados" loading={loadingValidados} />
+            <Carrossel
+              titulo="Editais esperando validação"
+              cards={cardsNaoValidados}
+              tipo="nao-validados"
+              loading={loadingNaoValidados}
+            />
+          </div>
         )}
       </main>
 
-      <section className="bg-[#f0f7fd] mt-24">
-        <Footer />
-      </section>
+      <Footer />
     </section>
   );
 }

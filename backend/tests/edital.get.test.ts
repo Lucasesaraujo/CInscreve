@@ -228,4 +228,38 @@ describe('GET /user editais and alertas', () => {
     const response = await request(app).get('/user/favoritos');
     expect(response.status).toBe(401);
   });
+
+  it('should block status=em_revisao query bypass and hide non-active editais by ID from non-admins', async () => {
+    const adminAuth = await createUserAndToken('get_admin_user', 'jest-get-admin', 'admin');
+
+    const editalEmRevisao = await Edital.create({
+      nome: 'Edital Quarentena Secreto',
+      organizacao: 'Org Quarentena',
+      categoria: 'Saúde',
+      descricao: 'Em revisão pela moderação.',
+      periodoInscricao: {
+        inicio: new Date('2025-05-01T00:00:00Z'),
+        fim: new Date('2025-06-01T23:59:59Z'),
+      },
+      status: 'em_revisao',
+      sugeridoPor: authData.user._id,
+    });
+
+    const listBypassRes = await request(app).get('/api/editais?status=em_revisao');
+    expect(listBypassRes.status).toBe(200);
+    expect(
+      listBypassRes.body.editais.some((e: { _id: string }) => e._id === editalEmRevisao._id.toString())
+    ).toBe(false);
+
+    const detailUserRes = await request(app)
+      .get(`/api/editais/${editalEmRevisao._id.toString()}`)
+      .set('Cookie', authData.cookies);
+    expect(detailUserRes.status).toBe(404);
+
+    const detailAdminRes = await request(app)
+      .get(`/api/editais/${editalEmRevisao._id.toString()}`)
+      .set('Cookie', adminAuth.cookies);
+    expect(detailAdminRes.status).toBe(200);
+    expect(detailAdminRes.body.nome).toBe('Edital Quarentena Secreto');
+  });
 });

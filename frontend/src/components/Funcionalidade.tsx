@@ -5,12 +5,12 @@ import Tipografia from './Tipografia';
 type IconKey = 'lupa' | 'coracao' | 'notificacao' | 'pessoas' | 'inscrever' | 'pasta';
 
 const icones: Record<IconKey, ReactNode> = {
-  lupa: <Search className="w-24 h-24 text-zinc-800" />,
-  coracao: <Heart className="w-24 h-24 text-zinc-800" />,
-  notificacao: <Bell className="w-24 h-24 text-zinc-800" />,
-  pessoas: <Users className="w-24 h-24 text-zinc-800" />,
-  inscrever: <Pencil className="w-24 h-24 text-zinc-800" />,
-  pasta: <Folder className="w-24 h-24 text-zinc-800" />,
+  lupa: <Search className="w-7 h-7 text-brand-700" />,
+  coracao: <Heart className="w-7 h-7 text-brand-700" />,
+  notificacao: <Bell className="w-7 h-7 text-brand-700" />,
+  pessoas: <Users className="w-7 h-7 text-brand-700" />,
+  inscrever: <Pencil className="w-7 h-7 text-brand-700" />,
+  pasta: <Folder className="w-7 h-7 text-brand-700" />,
 };
 
 interface FuncionalidadeProps {
@@ -31,12 +31,20 @@ export default function Funcionalidade({
   const iconeFinal = iconeCustomizado || icones[icone] || icones.lupa;
 
   return (
-    <div className={`flex flex-col items-center text-center p-6 rounded-xl w-56 h-60 bg-transparent ${className}`}>
-      <div className="mb-4">{iconeFinal}</div>
+    <div
+      className={`flex flex-col items-start text-left p-6 rounded-2xl bg-white border border-border-subtle shadow-xs hover:shadow-md transition ${className}`}
+    >
+      <div className="mb-4 w-12 h-12 rounded-xl bg-brand-50 border border-brand-100 flex items-center justify-center">
+        {iconeFinal}
+      </div>
 
-      <Tipografia tipo="subtitulo">{titulo}</Tipografia>
+      <Tipografia tipo="subtitulo" as="h3" className="text-lg font-bold mb-1.5 text-ink">
+        {titulo}
+      </Tipografia>
 
-      <Tipografia tipo="texto">{descricao}</Tipografia>
+      <Tipografia tipo="texto" className="text-sm text-ink-secondary">
+        {descricao}
+      </Tipografia>
     </div>
   );
 }

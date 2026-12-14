@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
 import Tipografia from './Tipografia';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 
 interface AlertaSucessoProps {
   mensagem?: string;
@@ -22,13 +23,17 @@ export default function AlertaSucesso({
   }, [onClose]);
 
   return (
-    <div
+    <motion.div
       role="status"
-      className={`fixed top-6 right-6 z-50 flex items-center gap-4 px-6 py-4 bg-white border-l-4 border-green-500 shadow-lg rounded-md text-green-700 animate-slide-in ${className}`}
+      initial={{ opacity: 0, x: 24, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 24 }}
+      transition={{ duration: 0.18 }}
+      className={`fixed top-20 right-4 sm:right-6 z-[90] flex items-center gap-3 px-4 py-3.5 bg-white border border-emerald-200 border-l-4 border-l-success shadow-xl rounded-xl max-w-sm ${className}`}
     >
-      <CheckCircle2 className="w-6 h-6 text-green-600" />
+      <CheckCircle2 className="w-5 h-5 text-success flex-shrink-0" />
 
-      <Tipografia tipo="texto" className="flex-1 text-green-700">
+      <Tipografia tipo="texto" className="flex-1 text-sm font-medium text-ink">
         {mensagem}
       </Tipografia>
 
@@ -36,10 +41,10 @@ export default function AlertaSucesso({
         type="button"
         onClick={onClose}
         aria-label="Fechar"
-        className="ml-auto text-green-500 text-xl font-bold hover:text-green-700 cursor-pointer"
+        className="ml-auto rounded-lg p-1 text-ink-muted hover:bg-emerald-50 hover:text-success cursor-pointer"
       >
-        ×
+        <X className="w-4 h-4" />
       </button>
-    </div>
+    </motion.div>
   );
 }

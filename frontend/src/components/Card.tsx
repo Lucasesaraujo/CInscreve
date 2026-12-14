@@ -1,10 +1,16 @@
 import React from 'react';
+import { motion } from 'framer-motion';
+import { Calendar, CheckCircle2, Clock, Heart, ArrowRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Botao from './Botao';
 import Tipografia from './Tipografia';
-import { Heart } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { resolveAssetUrl } from '../services/apiConfig';
 import type { CardProps } from '../types/models';
+
+export interface ExtendedCardProps extends CardProps {
+  validado?: boolean;
+  dataFim?: string | Date;
+}
 
 export default function Card({
   variante = 'simples',
@@ -12,94 +18,128 @@ export default function Card({
   instituicao = 'Nome instituição',
   descricao = 'Descrição padrão do edital.',
   imagem,
-  area = 'label',
+  area = 'Outros',
   favoritoInicial = false,
   onToggleFavorito,
+  validado,
+  dataFim,
   _id,
-}: CardProps) {
-  const base = 'bg-white rounded-xl shadow border flex flex-col justify-between';
-
-  const estilos = {
-    simples: 'w-[300px] h-[300px] p-4 items-center text-center border-zinc-200',
-    detalhado: 'w-[340px] sm:w-[360px] h-[320px] border-zinc-200 p-6',
-  };
-
+}: ExtendedCardProps) {
   const favorito = favoritoInicial;
   const navigate = useNavigate();
 
+  const prazoFormatado = dataFim
+    ? new Date(dataFim).toLocaleDateString('pt-BR')
+    : null;
+
   if (variante === 'detalhado') {
     return (
-      <div
-        className={`${base} ${estilos.detalhado} transition-transform duration-300 ease-in-out hover:-translate-y-2 hover:shadow-lg`}
-      >
+      <div className="bg-surface-card rounded-2xl shadow-sm border border-border-subtle p-6 w-[320px] sm:w-[360px] h-[330px] flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
         <div>
-          <Tipografia tipo="subtitulo" className="mb-2 line-clamp-2">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="inline-flex items-center rounded-full bg-brand-50 border border-brand-100 px-3 py-0.5 text-xs font-semibold text-brand-800">
+              {area}
+            </span>
+            {validado !== undefined && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  validado
+                    ? 'bg-emerald-50 text-success border border-emerald-200'
+                    : 'bg-amber-50 text-warning border border-amber-200'
+                }`}
+              >
+                {validado ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
+                {validado ? 'Verificado' : 'Em validação'}
+              </span>
+            )}
+          </div>
+
+          <Tipografia tipo="subtitulo" className="text-lg sm:text-xl mb-1 line-clamp-2 text-ink">
             {titulo}
           </Tipografia>
 
-          <hr className="mb-4" />
+          <p className="text-xs font-medium text-ink-muted mb-3 line-clamp-1">{instituicao}</p>
 
-          <Tipografia tipo="texto" className="text-zinc-700 text-sm line-clamp-5">
+          <Tipografia tipo="texto" className="text-ink-secondary text-sm line-clamp-4">
             {descricao}
           </Tipografia>
         </div>
 
-        <div onClick={() => navigate(`/editais/${_id}`)} className="flex items-center justify-between mt-4">
+        <div
+          onClick={() => navigate(`/editais/${_id}`)}
+          className="flex items-center justify-between pt-4 border-t border-slate-100 mt-4"
+        >
           <Botao className="cursor-pointer" variante="card-detalhado">
-            Conhecer
+            Conhecer <ArrowRight className="w-4 h-4" />
           </Botao>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.86 }}
             onClick={(e) => {
               e.stopPropagation();
               onToggleFavorito?.();
             }}
             aria-label="Favoritar"
-            className="cursor-pointer p-2"
+            className="cursor-pointer p-2 rounded-full hover:bg-slate-100 transition"
           >
             <Heart
-              className={`w-5 h-5 ${favorito ? 'text-red-500' : 'text-zinc-700 hover:text-red-500'}`}
+              className={`w-5 h-5 ${favorito ? 'text-danger' : 'text-ink-secondary hover:text-danger'}`}
               fill={favorito ? 'currentColor' : 'none'}
             />
-          </button>
+          </motion.button>
         </div>
       </div>
     );
   }
 
-  const imagemResolvida = resolveAssetUrl(imagem, 'https://via.placeholder.com/300x200');
+  const imagemResolvida = resolveAssetUrl(imagem, 'https://via.placeholder.com/400x260?text=CInscreve');
 
   return (
     <div
       onClick={() => navigate(`/editais/${_id}`)}
-      className={`${base} ${estilos.simples} transition-transform duration-300 ease-in-out hover:-translate-y-2 hover:shadow-lg cursor-pointer`}
+      className="bg-surface-card rounded-2xl shadow-sm border border-border-subtle w-full max-w-[320px] min-w-[280px] h-[340px] p-4 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-lg cursor-pointer"
     >
       <div className="w-full">
-        <div className="mb-3">
+        <div className="relative mb-3 overflow-hidden rounded-xl bg-slate-100">
           <img
             src={imagemResolvida}
             alt={titulo}
-            className="w-full h-36 object-cover rounded-md"
+            className="w-full h-36 object-cover transition-transform duration-300 hover:scale-105"
           />
+          {validado !== undefined && (
+            <span
+              className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-xs ${
+                validado
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-amber-700 text-white'
+              }`}
+            >
+              {validado ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+              {validado ? 'Verificado' : 'Em validação'}
+            </span>
+          )}
         </div>
 
-        <Tipografia tipo="texto" className="font-bold text-gray-900 mb-1 line-clamp-2">
+        <Tipografia tipo="texto" as="h3" className="font-display font-bold text-ink mb-1 line-clamp-2 text-base">
           {titulo}
         </Tipografia>
 
-        <Tipografia tipo="legenda" className="mb-4 text-gray-700 !text-xs line-clamp-1">
+        <Tipografia tipo="legenda" className="text-ink-muted line-clamp-1 block text-xs">
           {instituicao}
         </Tipografia>
       </div>
 
-      <div className="flex flex-row items-center justify-center gap-2">
-        <Tipografia tipo="legenda" className="text-gray-700">
-          Área de atuação:
-        </Tipografia>
-        <Botao variante="card-simples" className="text-xs px-6 py-2 whitespace-nowrap">
+      <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <span className="inline-flex items-center rounded-full bg-brand-50 border border-brand-100 px-3 py-1 text-xs font-semibold text-brand-800 whitespace-nowrap">
           {area}
-        </Botao>
+        </span>
+        {prazoFormatado && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted">
+            <Calendar className="w-3.5 h-3.5" />
+            {prazoFormatado}
+          </span>
+        )}
       </div>
     </div>
   );
