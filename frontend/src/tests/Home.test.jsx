@@ -4,111 +4,90 @@ import Home from '../pages/Home';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { AuthProvider } from '../contexts/AuthContext';
+import { EditalProvider } from '../contexts/EditalContext';
 
-// Mock do useNavigate
+const navigateMock = vi.fn();
+
 vi.mock('react-router-dom', async () => {
-    const actual = await vi.importActual('react-router-dom');
-    return {
-        ...actual,
-        useNavigate: () => vi.fn()
-    };
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+  };
 });
 
-// Mock da API de editais
+vi.mock('../services/apiUser', () => ({
+  getUserData: () => Promise.resolve(null),
+}));
+
 vi.mock('../services/apiEditais', () => ({
-    getEditaisValidados: () =>
-        Promise.resolve({
-            editais: [
-                {
-                    nome: 'Edital Simulado 1',
-                    organizacao: 'ONG Exemplo',
-                    descricao: 'Descrição teste'
-                },
-                {
-                    nome: 'Edital Simulado 2',
-                    organizacao: 'Instituto Modelo',
-                    descricao: 'Outro edital relevante'
-                }
-            ]
-        })
+  getEditaisNaoValidados: () =>
+    Promise.resolve({
+      editais: [
+        {
+          _id: '1',
+          nome: 'Edital Simulado 1',
+          organizacao: 'ONG Exemplo',
+          descricao: 'Descrição teste',
+          categoria: 'Cultura',
+        },
+        {
+          _id: '2',
+          nome: 'Edital Simulado 2',
+          organizacao: 'Instituto Modelo',
+          descricao: 'Outro edital relevante',
+          categoria: 'Educação',
+        },
+      ],
+    }),
+  toggleFavoritoEdital: vi.fn(),
 }));
 
 describe('Página: Home', () => {
-    beforeEach(() => {
-        render(
-            <AuthProvider>
-            <MemoryRouter initialEntries={['/']}>
-                <Home />
-            </MemoryRouter>
-            </AuthProvider>
-        );
-    });
+  beforeEach(async () => {
+    navigateMock.mockReset();
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <EditalProvider>
+            <Home />
+          </EditalProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    await screen.findByText(/edital simulado 1/i);
+  });
 
-    test('1️ - deve exibir o cabeçalho com menu de navegação', async () => {
-        const [menuEditais] = await screen.findAllByText((_, el) =>
-            el?.textContent?.toLowerCase().includes('editais')
-        );
-        expect(menuEditais).toBeInTheDocument();
-    });
+  test('deve exibir o bloco de destaque com título, subtítulo, botões e imagem', () => {
+    expect(screen.getByText(/sua ponte entre oportunidades/i)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /ver editais/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /sugerir editais/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByAltText(/imagem de destaque/i)).toBeInTheDocument();
+  });
 
-    test('2️ - deve exibir o bloco de destaque com título, subtítulo, botões e imagem', async () => {
-        const [destaque] = screen.getAllByText((_, el) =>
-            el?.textContent?.includes('Sua ponte entre oportunidades')
-        );
-        expect(destaque).toBeInTheDocument();
+  test('deve exibir o carrossel com título e cards detalhados', async () => {
+    expect(screen.getByText(/juntos, construímos uma base confiável/i)).toBeInTheDocument();
+    expect(await screen.findByText(/edital simulado 1/i)).toBeInTheDocument();
+    expect(await screen.findByText(/edital simulado 2/i)).toBeInTheDocument();
+  });
 
-        const [botaoDestaque] = screen.getAllByText(/ver editais/i);
-        expect(botaoDestaque).toBeInTheDocument();
-        const [botaoSugerir] = screen.getAllByText(/sugerir editais/i);
-        expect(botaoSugerir).toBeInTheDocument();
+  test('deve exibir a seção de funcionalidades com os 5 componentes', () => {
+    expect(screen.getByText(/recursos que simplificam seu dia a dia/i)).toBeInTheDocument();
+    expect(screen.getByText(/^busque$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^inscreva-se$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^valide$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^favorite$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^explore$/i)).toBeInTheDocument();
+  });
 
-        const imagem = screen.getByAltText(/imagem de login/i);
-        expect(imagem).toBeInTheDocument();
-    });
+  test('deve exibir o bloco final e o rodapé da página', () => {
+    expect(screen.getByText(/conecte-se às oportunidades certas/i)).toBeInTheDocument();
+    expect(screen.getByText(/descubra editais alinhados com sua ong/i)).toBeInTheDocument();
+  });
 
-    test('3️ - deve exibir o carrossel com título e cards detalhados', async () => {
-        const [tituloCarrossel] = screen.getAllByText((_, el) =>
-            el?.textContent?.includes('Juntos, construímos uma base confiável')
-        );
-        expect(tituloCarrossel).toBeInTheDocument();
-
-        const [card1] = await screen.findAllByText(/edital simulado 1/i);
-        const [card2] = await screen.findAllByText(/edital simulado 2/i);
-
-        expect(card1).toBeInTheDocument();
-        expect(card2).toBeInTheDocument();
-    });
-
-    test('4️ - deve exibir a seção de funcionalidades com os 5 componentes', async () => {
-        const [tituloFuncionalidades] = screen.getAllByText((_, el) =>
-            el?.textContent?.includes('Recursos que simplificam seu dia a dia')
-        );
-        expect(tituloFuncionalidades).toBeInTheDocument();
-
-        expect(screen.getByText(/busque/i)).toBeInTheDocument();
-        expect(screen.getByText(/inscreva-se/i)).toBeInTheDocument();
-        expect(screen.getByText(/valide/i)).toBeInTheDocument();
-        expect(screen.getByText(/favorite/i)).toBeInTheDocument();
-        expect(screen.getByText(/notifique-se/i)).toBeInTheDocument();
-    });
-
-    test('5️ - deve exibir o bloco final e o rodapé da página', async () => {
-        const [blocoFinal] = screen.getAllByText((_, el) =>
-            el?.textContent?.includes('Conecte-se às oportunidades certas')
-        );
-        expect(blocoFinal).toBeInTheDocument();
-
-        const [mensagemFinal] = screen.getAllByText((_, el) =>
-            el?.textContent?.includes('Descubra editais alinhados com sua ONG')
-        );
-        expect(mensagemFinal).toBeInTheDocument();
-
-    });
-
-    test('6️ - ao clicar em "Ver editais", deve redirecionar para a página de Editais', async () => {
-        const [botao] = screen.getAllByRole('button', { name: /ver editais/i });
-        expect(botao).toBeEnabled();
-        fireEvent.click(botao);
-        expect(botao).toBeInTheDocument();
-    });
+  test('ao clicar em "Ver editais", deve navegar para /editais', () => {
+    const [botao] = screen.getAllByRole('button', { name: /ver editais/i });
+    fireEvent.click(botao);
+    expect(navigateMock).toHaveBeenCalledWith('/editais');
+  });
 });

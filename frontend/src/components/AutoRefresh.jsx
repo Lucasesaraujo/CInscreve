@@ -1,30 +1,27 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
 import { refreshToken } from '../services/apiAuth';
+import { useAuth } from '../contexts/AuthContext';
 
 const AutoRefresh = () => {
-  const location = useLocation();
+  const { isAutenticado } = useAuth();
 
   useEffect(() => {
-    if (location.pathname === '/login') return;
+    if (!isAutenticado) return;
 
     const tentarRenovar = async () => {
       try {
         await refreshToken();
-      } catch (err) {
-
+      } catch {
+        // Silencioso; AuthContext trata sessões expiradas na próxima interação
       }
     };
 
-    tentarRenovar();
-
     const interval = setInterval(() => {
       tentarRenovar();
-    }, 1000 * 60 * 59);
+    }, 1000 * 60 * 50);
 
     return () => clearInterval(interval);
- 
-  }, []); 
+  }, [isAutenticado]);
 
   return null;
 };

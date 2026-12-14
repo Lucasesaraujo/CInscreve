@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import Input from '../components/Input';
 import Botao from '../components/Botao';
 import Tipografia from '../components/Tipografia';
 import AlertaSucesso from '../components/AlertaSucesso';
+import AlertaErro from '../components/AlertaErro';
+import { criarEdital } from '../services/apiEditais';
+import { CATEGORIAS } from '../services/apiConfig';
 
 const SugerirEdital = () => {
   const [nomeEdital, setNomeEdital] = useState('');
@@ -17,30 +19,33 @@ const SugerirEdital = () => {
   const [descricao, setDescricao] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [alertaSucesso, setAlertaSucesso] = useState(false);
-
+  const [alertaErro, setAlertaErro] = useState('');
 
   const navigate = useNavigate();
 
-  const categorias = [
-    'Audiovisual',
-    'Ciência',
-    'Cultura',
-    'Educação',
-    'Emprego',
-    'Esporte',
-    'Inovação',
-    'Meio Ambiente',
-    'Saúde',
-    'Tecnologia',
-    'Outros',
-  ];
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitting(true);
+    setAlertaErro('');
+
+    if (!dataInicio || !dataFim) {
+      setAlertaErro('Informe as datas de início e encerramento das inscrições.');
+      return;
+    }
 
     const dataHoraInicio = new Date(`${dataInicio}T00:00:00`);
     const dataHoraFim = new Date(`${dataFim}T23:59:59`);
+
+    if (Number.isNaN(dataHoraInicio.getTime()) || Number.isNaN(dataHoraFim.getTime())) {
+      setAlertaErro('Datas inválidas.');
+      return;
+    }
+
+    if (dataHoraFim < dataHoraInicio) {
+      setAlertaErro('A data de encerramento deve ser posterior à data de início.');
+      return;
+    }
+
+    setSubmitting(true);
 
     const payloadParaAPI = {
       nome: nomeEdital,
@@ -49,38 +54,15 @@ const SugerirEdital = () => {
         inicio: dataHoraInicio,
         fim: dataHoraFim,
       },
-      descricao: descricao,
-      link: link,
-      categoria: categoria,
+      descricao,
+      link,
+      categoria,
       imagem: [],
       anexos: [],
     };
 
-    console.log('Cookies do navegador:', document.cookie);
-
     try {
-      const resposta = await fetch('http://localhost:3002/editais', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payloadParaAPI),
-      });
-
-      console.log(resposta);
-
-      if (!resposta.ok) {
-        if (resposta.status === 401) {
-          alert('Sessão expirada. Faça login novamente.');
-          navigate('/login');
-          return;
-        }
-        throw new Error('Erro ao enviar sugestão de edital');
-      }
-
-      const dados = await resposta.json();
-      console.log('Sugestão enviada com sucesso:', dados);
+      await criarEdital(payloadParaAPI);
       setAlertaSucesso(true);
 
       setNomeEdital('');
@@ -90,10 +72,13 @@ const SugerirEdital = () => {
       setDataInicio('');
       setDataFim('');
       setDescricao('');
-
     } catch (erro) {
       console.error('Erro ao sugerir edital:', erro);
-      alert('Erro ao sugerir edital. Verifique os dados e tente novamente.');
+      if (erro.status === 401) {
+        navigate('/login');
+        return;
+      }
+      setAlertaErro(erro.message || 'Erro ao sugerir edital. Verifique os dados e tente novamente.');
     } finally {
       setSubmitting(false);
     }
@@ -101,6 +86,13 @@ const SugerirEdital = () => {
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
+      {alertaErro && (
+        <AlertaErro
+          mensagem={alertaErro}
+          onClose={() => setAlertaErro('')}
+        />
+      )}
+
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 py-20">
         <Tipografia tipo="titulo" className="mb-4 text-zinc-800">
           Sugerir edital
@@ -127,7 +119,7 @@ const SugerirEdital = () => {
               />
               <Input
                 titulo="Link do edital"
-                placeholder="Escreva aqui..."
+                placeholder="https://..."
                 tipo="url"
                 valor={link}
                 onChange={(e) => setLink(e.target.value)}
@@ -151,7 +143,7 @@ const SugerirEdital = () => {
                   <option value="" disabled style={{ color: '#9ca3af' }}>
                     Selecione uma categoria...
                   </option>
-                  {categorias.map((categoriaOption) => (
+                  {CATEGORIAS.map((categoriaOption) => (
                     <option
                       key={categoriaOption}
                       value={categoriaOption}
@@ -179,10 +171,11 @@ const SugerirEdital = () => {
                 required
               />
               <div className="md:col-span-2">
-                <label className="text-sm font-semibold text-zinc-700">
+                <label htmlFor="descricao-edital" className="text-sm font-semibold text-zinc-700">
                   Descrição do edital
                 </label>
                 <textarea
+                  id="descricao-edital"
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
                   placeholder="Escreva aqui..."
@@ -200,7 +193,7 @@ const SugerirEdital = () => {
             <Botao
               variante="outline"
               type="button"
-              onClick={() => window.history.back()}
+              onClick={() => navigate(-1)}
               className="cursor-pointer"
             >
               Cancelar
@@ -220,7 +213,7 @@ const SugerirEdital = () => {
           mensagem="Edital sugerido com sucesso!"
           onClose={() => {
             setAlertaSucesso(false);
-            navigate('/meu-perfil'); // só navega quando fechar o alerta
+            navigate('/meu-perfil');
           }}
         />
       )}

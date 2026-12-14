@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  --font-montserrat: "Montserrat", sans-serif;
+  --font-lato: "Lato", sans-serif;
+}
+
 /* Oculta scrollbar sem perder funcionalidade */
 .no-scrollbar {
   scrollbar-width: none; /* Firefox */

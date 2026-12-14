@@ -33,10 +33,9 @@ const NgoSchema = new mongoose.Schema({
 
 // Schema do usuário
 const UsuarioSchema = new mongoose.Schema({
-  user: { type: Object, required: true},
+  user: { type: Object, required: true },
   email: { type: String, required: true, unique: true },
   favoritos: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Edital', default: [] }],
-  sugeridos: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Edital', default: [] }],
   notificacoes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Edital', default: [] }],
   ngo: { type: NgoSchema, required: true },
 });

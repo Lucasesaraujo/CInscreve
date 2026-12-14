@@ -1,172 +1,137 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
+const {
+  connectTestDB,
+  disconnectTestDB,
+  clearTestDB,
+  createUserAndToken,
+} = require('./testHelper');
 const app = require('../app');
-const User = require('../models/user');
-const Token = require('../models/token');
 const Edital = require('../models/edital');
-require('dotenv').config();
 
-// Variáveis de teste
-let user, user2, user3, editalSuggeridoPeloUser, editalNaoValidado;
-let accessToken, accessToken2, accessToken3;
-let agent, agent2, agent3;
+let auth1;
+let auth2;
+let auth3;
+let auth4;
+let editalSugeridoPeloUser;
+let editalNaoValidado;
 
-// Chaves secretas do JWT
-const JWT_SECRET = process.env.JWT_SECRET;
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-
-// Função auxiliar para criar usuário e tokens
-async function createUserAndToken(emailPrefix, device = 'jest-validate-agent') {
-    const user = await User.create({
-        email: `${emailPrefix}@example.com`,
-        name: `User ${emailPrefix}`,
-        ngo: {
-            name: `NGO ${emailPrefix}`,
-            id: Math.floor(Math.random() * 100000)
-        }
-    });
-
-    const payload = {
-        id: user._id.toString(),
-        email: user.email
-    };
-
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '1h' });
-    const refreshToken = jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: '30d' });
-
-    await Token.create({
-        userId: user._id,
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        dispositivo: device,
-        ip: '127.0.0.1',
-        expiraEm: new Date(Date.now() + 1000 * 60 * 60)
-    });
-
-    return { user, accessToken, refreshToken };
-}
-
-// Configuração Global
 beforeAll(async () => {
-    await mongoose.connect(process.env.MONGO_URI_TEST);
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
+  await connectTestDB();
+  await clearTestDB();
 
-    // Criação de usuários de teste e seus tokens
-    const result1 = await createUserAndToken('validate_test_user1');
-    user = result1.user;
-    accessToken = result1.accessToken;
-    agent = request.agent(app);
-    await agent.get('/test-login').set('Cookie', [`accessToken=${accessToken}`]);
+  auth1 = await createUserAndToken('validate_user1', 'jest-validate-1');
+  auth2 = await createUserAndToken('validate_user2', 'jest-validate-2');
+  auth3 = await createUserAndToken('validate_user3', 'jest-validate-3');
+  auth4 = await createUserAndToken('validate_user4', 'jest-validate-4');
 
-    const result2 = await createUserAndToken('validate_test_user2');
-    user2 = result2.user;
-    accessToken2 = result2.accessToken;
-    agent2 = request.agent(app);
-    await agent2.get('/test-login').set('Cookie', [`accessToken=${accessToken2}`]);
+  editalSugeridoPeloUser = await Edital.create({
+    nome: 'Edital Sugerido para Validação',
+    categoria: 'Tecnologia',
+    organizacao: 'Startup Tech',
+    descricao: 'Descrição do edital sugerido para testes de validação.',
+    periodoInscricao: {
+      inicio: new Date('2025-05-01T00:00:00Z'),
+      fim: new Date('2025-06-01T23:59:59Z'),
+    },
+    sugeridoPor: auth1.user._id,
+    link: 'https://link.com/tech',
+  });
 
-    const result3 = await createUserAndToken('validate_test_user3');
-    user3 = result3.user;
-    accessToken3 = result3.accessToken;
-    agent3 = request.agent(app);
-    await agent3.get('/test-login').set('Cookie', [`accessToken=${accessToken3}`]);
-
-    // Cria um edital sugerido pelo usuário de teste 1
-    editalSuggeridoPeloUser = await Edital.create({
-        nome: 'Edital Sugerido para Validação',
-        categoria: 'Tecnologia',
-        organizacao: 'Startup Tech',
-        descricao: 'Descrição do edital sugerido para testes de validação.',
-        periodoInscricao: {
-            inicio: new Date('2025-05-01T00:00:00Z'),
-            fim: new Date('2025-06-01T23:59:59Z'),
-        },
-        sugeridoPor: user._id,
-        link: 'http://link.com/tech'
-    });
-
-    // Cria um edital não validado sugerido por outro usuário
-    editalNaoValidado = await Edital.create({
-        nome: 'Edital Não Validado',
-        categoria: 'Meio Ambiente',
-        organizacao: 'Eco Org',
-        descricao: 'Descrição do edital que será validado no teste.',
-        periodoInscricao: {
-            inicio: new Date('2025-07-01T00:00:00Z'),
-            fim: new Date('2025-08-01T23:59:59Z'),
-        },
-        sugeridoPor: new mongoose.Types.ObjectId(), // Outro usuário
-        link: 'http://link.com/eco'
-    });
-}, 30000);
+  editalNaoValidado = await Edital.create({
+    nome: 'Edital Não Validado',
+    categoria: 'Meio Ambiente',
+    organizacao: 'Eco Org',
+    descricao: 'Descrição do edital que será validado no teste.',
+    periodoInscricao: {
+      inicio: new Date('2025-07-01T00:00:00Z'),
+      fim: new Date('2025-08-01T23:59:59Z'),
+    },
+    sugeridoPor: new mongoose.Types.ObjectId(),
+    link: 'https://link.com/eco',
+  });
+}, 60000);
 
 afterAll(async () => {
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
-    await mongoose.disconnect();
+  await clearTestDB();
+  await disconnectTestDB();
 }, 30000);
 
-// =========================================================================
-// TESTES POST /EDITAIS/:ID/VALIDAR
-// =========================================================================
-describe('POST /editais/:id/validar', () => {
+describe('POST /editais/:id/validar and /denunciar', () => {
+  it('should allow a user to validate an edital for the first time', async () => {
+    const response = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/validar`)
+      .set('Cookie', auth1.cookies);
 
-    it('should allow a user to validate an edital for the first time', async () => {
-        const response = await agent.post(`/editais/${editalNaoValidado._id}/validar`)
-            .set('Accept', 'application/json');
+    expect(response.status).toBe(200);
+    expect(response.body.edital.validadoPor).toHaveLength(1);
+    expect(response.body.edital.validado).toBe(false);
+  });
 
-        // A expectativa é ajustada para 401, pois a autenticação está falhando
-        expect(response.status).toBe(401);
-    });
+  it('should return 400 if user tries to validate an edital they already validated', async () => {
+    const response = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/validar`)
+      .set('Cookie', auth1.cookies);
 
-    it('should allow multiple users to validate an edital and set it to valid after 3 validations', async () => {
-        const response2 = await agent2.post(`/editais/${editalNaoValidado._id}/validar`)
-            .set('Accept', 'application/json');
-        
-        expect(response2.status).toBe(401);
+    expect(response.status).toBe(400);
+    expect(response.body.erro).toContain('já validou');
+  });
 
-        const response3 = await agent3.post(`/editais/${editalNaoValidado._id}/validar`)
-            .set('Accept', 'application/json');
+  it('should allow multiple users to validate an edital and set it to valid after 3 validations', async () => {
+    const res2 = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/validar`)
+      .set('Cookie', auth2.cookies);
+    expect(res2.status).toBe(200);
+    expect(res2.body.edital.validado).toBe(false);
 
-        expect(response3.status).toBe(401);
+    const res3 = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/validar`)
+      .set('Cookie', auth3.cookies);
+    expect(res3.status).toBe(200);
+    expect(res3.body.edital.validadoPor).toHaveLength(3);
+    expect(res3.body.edital.validado).toBe(true);
+  });
 
-        // A verificação final é comentada, pois os testes não estão passando da fase de autenticação.
-        // const currentEdital = await Edital.findById(editalNaoValidado._id);
-        // expect(currentEdital.validadoPor).toHaveLength(3);
-        // expect(currentEdital.validado).toBe(true);
-    });
+  it('should return 400 if the suggester tries to validate their own edital', async () => {
+    const response = await request(app)
+      .post(`/editais/${editalSugeridoPeloUser._id}/validar`)
+      .set('Cookie', auth1.cookies);
 
-    it('should return 400 if user tries to validate an edital they already validated', async () => {
-        const response = await agent.post(`/editais/${editalNaoValidado._id}/validar`)
-            .set('Accept', 'application/json');
+    expect(response.status).toBe(400);
+  });
 
-        expect(response.status).toBe(401);
-    });
+  it('should return 404 if edital to validate is not found', async () => {
+    const nonExistentId = new mongoose.Types.ObjectId();
+    const response = await request(app)
+      .post(`/editais/${nonExistentId}/validar`)
+      .set('Cookie', auth1.cookies);
 
-    it('should return 400 if the suggester tries to validate their own edital', async () => {
-        const response = await agent.post(`/editais/${editalSuggeridoPeloUser._id}/validar`)
-            .set('Accept', 'application/json');
+    expect(response.status).toBe(404);
+  });
 
-        expect(response.status).toBe(401);
-    });
+  it('should return 401 if user is not authenticated', async () => {
+    const nonAuthResponse = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/validar`);
 
-    it('should return 404 if edital to validate is not found', async () => {
-        const nonExistentId = new mongoose.Types.ObjectId();
-        const response = await agent.post(`/editais/${nonExistentId}/validar`)
-            .set('Accept', 'application/json');
+    expect(nonAuthResponse.status).toBe(401);
+    expect(nonAuthResponse.body).toHaveProperty('erro', 'Token não fornecido');
+  });
 
-        expect(response.status).toBe(401);
-    });
+  it('should allow reporting an edital once, reject duplicate, and block user who already validated', async () => {
+    const resBlock = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/denunciar`)
+      .set('Cookie', auth1.cookies);
+    expect(resBlock.status).toBe(400);
 
-    it('should return 401 if user is not authenticated', async () => {
-        const nonAuthResponse = await request(app).post(`/editais/${editalNaoValidado._id}/validar`)
-            .set('Accept', 'application/json');
-        
-        expect(nonAuthResponse.status).toBe(401);
-        // A mensagem de erro esperada é ajustada para o que a API está retornando
-        expect(nonAuthResponse.body).toHaveProperty('erro', 'Token não fornecido');
-    });
+    const resOk = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/denunciar`)
+      .set('Cookie', auth4.cookies);
+    expect(resOk.status).toBe(200);
+    expect(resOk.body.editalDeletado).toBe(false);
+
+    const resDup = await request(app)
+      .post(`/editais/${editalNaoValidado._id}/denunciar`)
+      .set('Cookie', auth4.cookies);
+    expect(resDup.status).toBe(409);
+  });
 });

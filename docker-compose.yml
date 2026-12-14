@@ -1,31 +1,26 @@
-version: '3.8'
-
 services:
   backend:
     build: ./backend
     container_name: backend_cinscreve
     restart: unless-stopped
     ports:
-      - "3002:3002" # altere para a porta real do backend
+      - "3002:3002"
     env_file:
       - ./backend/.env
-    volumes:
-      - ./backend:/app
-      - /app/node_modules
     networks:
       - cinscreve-network
-    command: npm run start
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:3002
     container_name: frontend_cinscreve
     restart: unless-stopped
     ports:
       - "5002:5002"
     depends_on:
       - backend
-    environment:
-      - VITE_API_URL=http://backend:5002 # use o nome do serviço para acessar o backend
     networks:
       - cinscreve-network
 

@@ -1,146 +1,53 @@
-'use client'
-
-import React, { useState, useEffect } from 'react'
-import Header from '../components/Header'
-import Footer from '../components/Footer'
-import Card from '../components/Card'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import Carrossel from '../components/Carrossel'
-import Tipografia from '../components/Tipografia'
-import Fundo from '../assets/base.png'
-import Botao from '../components/Botao'
-import { useNavigate } from 'react-router-dom'
-
-const USER_BASE_URL = 'http://localhost:3002/user' // ajustar se necessário
-
-async function getEditaisFavoritosDoUsuario() {
-  try {
-    const res = await fetch(`${USER_BASE_URL}/favoritos`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    })
-
-    if (!res.ok) {
-      if (res.status === 401) {
-        window.location.href = '/login'
-      }
-      throw new Error(`Erro ao buscar favoritos: ${res.status} ${res.statusText}`)
-    }
-
-    const data = await res.json()
-    return data.favoritos || []
-  } catch (err) {
-    console.error('Erro ao buscar editais favoritos:', err)
-    return []
-  }
-}
-
-async function fetchEditaisSugeridos() {
-  try {
-    const res = await fetch(`${USER_BASE_URL}/sugeridos`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    })
-
-    if (!res.ok) {
-      if (res.status === 401) {
-        window.location.href = '/login'
-      }
-      throw new Error(`Erro ao buscar sugeridos: ${res.status} ${res.statusText}`)
-    }
-
-    const data = await res.json()
-    return data.sugeridos || []
-  } catch (err) {
-    console.error('Erro ao buscar editais sugeridos:', err)
-    return []
-  }
-}
+import React, { useState, useEffect } from 'react';
+import Footer from '../components/Footer';
+import Carrossel from '../components/Carrossel';
+import Tipografia from '../components/Tipografia';
+import Botao from '../components/Botao';
+import { useNavigate } from 'react-router-dom';
+import { getUserFavoritos, getUserSugeridos } from '../services/apiUser';
+import { resolveAssetUrl } from '../services/apiConfig';
 
 const Usuario = () => {
-  const [favoritos, setFavoritos] = useState([])
-  const [sugeridos, setSugeridos] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [favoritos, setFavoritos] = useState([]);
+  const [sugeridos, setSugeridos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     async function carregarEditais() {
-      setLoading(true)
+      setLoading(true);
       try {
-        const [fav, sug] = await Promise.all([
-          getEditaisFavoritosDoUsuario(),
-          fetchEditaisSugeridos()
-        ])
-        setFavoritos(fav)
-        setSugeridos(sug)
-        setError(null)
+        const [favData, sugData] = await Promise.all([
+          getUserFavoritos(),
+          getUserSugeridos(),
+        ]);
+        setFavoritos(favData?.favoritos || []);
+        setSugeridos(sugData?.sugeridos || []);
+        setError(null);
       } catch {
-        setError('Erro ao carregar editais.')
+        setError('Erro ao carregar editais.');
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
     }
 
-    carregarEditais()
-  }, [])
+    carregarEditais();
+  }, []);
 
-  const toggleFavorito = async (id) => {
-    const edital = favoritos.find(e => e.id === id)
-    const novoFavorito = !edital.favorito
-
-    try {
-      await fetch(`${USER_BASE_URL}/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ favorito: novoFavorito }),
-      })
-
-      setFavoritos((prev) =>
-        prev.map((edital) =>
-          edital.id === id ? { ...edital, favorito: novoFavorito } : edital
-        )
-      )
-    } catch (error) {
-      console.error('Erro ao atualizar favorito', error)
-    }
-  }
-
-  const toggleNotificacao = async (id) => {
-    const edital = favoritos.find(e => e.id === id)
-    const novaNotificacao = !edital.notificacao
-
-    try {
-      await fetch(`${USER_BASE_URL}/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ notificacao: novaNotificacao }),
-      })
-
-      setFavoritos((prev) =>
-        prev.map((edital) =>
-          edital.id === id ? { ...edital, notificacao: novaNotificacao } : edital
-        )
-      )
-    } catch (error) {
-      console.error('Erro ao atualizar notificação', error)
-    }
-  }
+  const mapearCard = (edital) => ({
+    key: edital._id,
+    variante: 'simples',
+    titulo: edital.nome,
+    instituicao: edital.organizacao,
+    descricao: edital.descricao,
+    imagem: resolveAssetUrl(edital.imagem?.[0]),
+    area: edital.categoria || 'Outros',
+    _id: edital._id || 'Erro',
+  });
 
   return (
     <div className="flex flex-col min-h-screen">
-
-      {/* Bloco de editais favoritados */}
       <section className="relative bg-cover bg-center bg-no-repeat py-24 h-[65vh] bg-[#C7E5FD]">
         <div className="w-full px-6 md:px-20 lg:px-32">
           <Tipografia tipo="titulo" className="mb-2 text-4xl text-black text-center">
@@ -161,28 +68,16 @@ const Usuario = () => {
           <div className="px-28 mt-8">
             <Carrossel
               titulo=""
-              cards={favoritos.map((edital) => ({
-                key: edital.id,
-                variante: 'simples',
-                titulo: edital.nome,
-                instituicao: edital.instituicao,
-                descricao: edital.descricao,
-                imagem: edital.imagem,
-                area: edital.categoria || 'Outros',
-                _id: edital._id || 'Erro',
-                onToggleFavorito: () => toggleFavorito(edital.id),
-                onToggleNotificacao: () => toggleNotificacao(edital.id),
-              }))}
+              cards={favoritos.map(mapearCard)}
             />
           </div>
         )}
       </section>
 
-      <section className='bg-[#C7E5FD]'>
-        <div className="h-1.5 w-full bg-gradient-to-r from-transparent via-blue-400 to-transparent my-12"></div>
+      <section className="bg-[#C7E5FD]">
+        <div className="h-1.5 w-full bg-gradient-to-r from-transparent via-blue-400 to-transparent my-12" />
       </section>
 
-      {/* Sugeridos */}
       <section className="relative bg-cover bg-center bg-no-repeat py-0 h-[60vh] bg-[#C7E5FD]">
         <div className="w-full px-6 md:px-20 lg:px-32">
           <Tipografia tipo="titulo" className="mb-2 text-4xl text-black text-center h-16">
@@ -202,36 +97,26 @@ const Usuario = () => {
             <p className="text-lg font-semibold mb-2">Nenhuma sugestão por aqui... ainda.</p>
             <p className="text-gray-600 mb-4">Compartilhe editais que podem fazer a diferença!</p>
             <Botao
-              variante='azul-escuro'
-              className='px-4 py-2 rounded-md cursor-pointer'
-              onClick={() => navigate('/sugerir')} 
+              variante="azul-escuro"
+              className="px-4 py-2 rounded-md cursor-pointer"
+              onClick={() => navigate('/sugerir')}
             >
               Sugerir edital
             </Botao>
-
           </div>
         ) : (
           <div className="px-28 mt-8">
             <Carrossel
               titulo=""
-              cards={sugeridos.map((edital) => ({
-                key: edital.id,
-                variante: 'simples',
-                titulo: edital.nome,
-                instituicao: edital.instituicao,
-                descricao: edital.descricao,
-                imagem: edital.imagem,
-                area: edital.categoria || 'Outros',
-                _id: edital._id || 'Erro',
-              }))}
+              cards={sugeridos.map(mapearCard)}
             />
           </div>
         )}
       </section>
 
-      <Footer/>
+      <Footer />
     </div>
-  )
-}
+  );
+};
 
-export default Usuario
+export default Usuario;

@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import Input from '../components/Input';
 import Botao from '../components/Botao';
 import Tipografia from '../components/Tipografia';
-import logo from '../assets/logo.png';
-import imagemLogin from '../assets/login.png';
+import logo from '../assets/logo.webp';
+import imagemLogin from '../assets/login.webp';
+import capaBg from '../assets/capa.webp';
 import AlertaErro from '../components/AlertaErro';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { loginUser } from '../services/apiAuth';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -17,7 +19,6 @@ export default function Login() {
   const navigate = useNavigate();
   const { login } = useAuth();
 
-  // Quando a página monta, verifica se o email foi salvo no localStorage
   useEffect(() => {
     const emailSalvo = localStorage.getItem('lembrarEmail');
     if (emailSalvo) {
@@ -26,40 +27,26 @@ export default function Login() {
     }
   }, []);
 
-  const handleLogin = async () => {
+  const handleLogin = async (e) => {
+    if (e) e.preventDefault();
+    if (!email.trim() || !senha) {
+      setErroLogin('Erro ao fazer login, verifique email e senha!');
+      return;
+    }
+
     setCarregando(true);
 
     try {
-      const resposta = await fetch('http://localhost:3002/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          email: email,
-          password: senha
-        })
-      });
-
-      if (!resposta.ok) {
-        throw new Error('Erro ao fazer login');
-      }
-
-      const dados = await resposta.json();
+      const dados = await loginUser(email, senha);
       login(dados.usuario);
-      
-      navigate("/")
 
-      // Se lembrar estiver marcado, salva o email no localStorage
       if (lembrar) {
         localStorage.setItem('lembrarEmail', email);
       } else {
         localStorage.removeItem('lembrarEmail');
       }
 
-      navigate("/")
-      
+      navigate('/');
     } catch (erro) {
       console.error('Erro no login', erro);
       setErroLogin('Erro ao fazer login, verifique email e senha!');
@@ -71,9 +58,8 @@ export default function Login() {
   return (
     <div
       className="min-h-screen w-full bg-cover bg-center flex items-center justify-center"
-      style={{ backgroundImage: "url('/src/assets/capa.png')" }}
+      style={{ backgroundImage: `url(${capaBg})` }}
     >
-      {/* Alerta de erro */}
       {erroLogin && (
         <AlertaErro
           mensagem={erroLogin}
@@ -81,10 +67,8 @@ export default function Login() {
         />
       )}
 
-      {/* Caixa branca central */}
       <div className="flex w-[1000px] h-[600px] bg-white rounded-none shadow-lg overflow-hidden">
-        {/* Formulário do lado esquerdo */}
-        <div className="w-1/2 px-18 py-22 flex flex-col justify-center">
+        <form onSubmit={handleLogin} className="w-1/2 px-18 py-22 flex flex-col justify-center">
           <div className="flex justify-center">
             <img src={logo} alt="logo" className="w-32 mb-0" />
           </div>
@@ -99,22 +83,21 @@ export default function Login() {
             titulo="Email"
             tipo="email"
             valor={email}
-            onChange={e => setEmail(e.target.value)}
+            onChange={(e) => setEmail(e.target.value)}
             placeholder="Digite seu email"
             tamanho="quadrado"
-            className="mb-1"
+            containerClassName="mb-1"
           />
           <Input
             titulo="Senha"
             tipo="password"
             valor={senha}
-            onChange={e => setSenha(e.target.value)}
+            onChange={(e) => setSenha(e.target.value)}
             placeholder="Digite sua senha"
             tamanho="quadrado"
-            className="mb-2"
+            containerClassName="mb-2"
           />
 
-          {/* Checkbox lembrar */}
           <div className="flex items-center mb-4">
             <input
               id="lembrar"
@@ -128,15 +111,14 @@ export default function Login() {
 
           <Botao
             variante="azul-medio"
-            onClick={handleLogin}
+            type="submit"
             className="w-full"
-            desabilitado={carregando}
+            disabled={carregando}
           >
             {carregando ? 'Entrando...' : 'Entrar'}
           </Botao>
-        </div>
+        </form>
 
-        {/* Imagem do lado direito */}
         <div className="w-1/2 bg-gray-100 flex items-center justify-center">
           <img src={imagemLogin} alt="imagem de login" className="h-full w-full object-cover" />
         </div>

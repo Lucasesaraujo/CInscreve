@@ -1,18 +1,16 @@
-// backend/utils/defaultImages.js
-
 const defaultImages = {
-  'Cultura': 'cultura.png',
-  'Tecnologia': 'tecnologia.png',
-  'Meio Ambiente': 'meio_ambiente.png',
-  'Saúde': 'saude.png',
-  'Educação': 'educacao.png',
-  'Emprego': 'emprego.png',
+  'Cultura': 'cultura.webp',
+  'Tecnologia': 'tecnologia.webp',
+  'Meio Ambiente': 'meio_ambiente.webp',
+  'Saúde': 'saude.webp',
+  'Educação': 'educacao.webp',
+  'Emprego': 'emprego.webp',
   'Ciência': 'ciencia.webp',
-  'Esporte': 'esporte.jpeg',
-  'Audiovisual': 'audiovisual.jpg',
-  'Inovação': 'inovacao.jpg',
-  'Causa Social': 'causa_social.jpg',
-  'Outros': 'outros.jpg',
+  'Esporte': 'esporte.webp',
+  'Audiovisual': 'audiovisual.webp',
+  'Inovação': 'inovacao.webp',
+  'Causa Social': 'causa_social.webp',
+  'Outros': 'outros.webp',
 };
 
 module.exports = defaultImages;

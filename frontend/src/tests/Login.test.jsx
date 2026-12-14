@@ -1,153 +1,123 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Login from '../pages/Login';
 import { MemoryRouter } from 'react-router-dom';
-import { vi, describe, test, expect } from 'vitest';
+import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { AuthProvider } from '../contexts/AuthContext';
 
-// Mock do useNavigate
+const navigateMock = vi.fn();
+
 vi.mock('react-router-dom', async () => {
-    const actual = await vi.importActual('react-router-dom');
-    return {
-        ...actual,
-        useNavigate: () => vi.fn()
-    };
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+  };
 });
 
-// Mock da API de login
-// eslint-disable-next-line no-undef
-global.fetch = vi.fn();
+const mockGetUserData = vi.fn(() => Promise.resolve(null));
+
+vi.mock('../services/apiUser', () => ({
+  getUserData: (...args) => mockGetUserData(...args),
+}));
+
+globalThis.fetch = vi.fn();
 
 describe('Página: Login', () => {
-    // eslint-disable-next-line no-undef
-    beforeEach(() => {
-        fetch.mockReset();
-        render(
-            <AuthProvider>
-            <MemoryRouter initialEntries={['/login']}>
-                <Login />
-            </MemoryRouter>
-            </AuthProvider>
-        );
+  beforeEach(async () => {
+    localStorage.clear();
+    navigateMock.mockReset();
+    globalThis.fetch.mockReset();
+    mockGetUserData.mockClear();
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthProvider>
+          <Login />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(mockGetUserData).toHaveBeenCalled());
+  });
+
+  test('impede envio com campos vazios', async () => {
+    fireEvent.click(screen.getByRole('button', { name: /entrar/i }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/erro ao fazer login, verifique email e senha!/i)
+      ).toBeInTheDocument()
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  test('preenche campos de email e senha', () => {
+    fireEvent.change(screen.getByPlaceholderText(/email/i), {
+      target: { value: 'usuario@incorreto.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/senha/i), {
+      target: { value: 'senhaerrada' },
     });
 
-    test('1️ - impede envio com campos vazios', async () => {
-        const botao = screen.getByRole('button', { name: /entrar/i });
-        fireEvent.click(botao);
+    expect(screen.getByDisplayValue('usuario@incorreto.com')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('senhaerrada')).toBeInTheDocument();
+  });
 
-        await waitFor(() =>
-            expect(
-                screen.getByText(/erro ao fazer login, verifique email e senha!/i)
-            ).toBeInTheDocument()
-        );
+  test('mostra alerta após falha no login e remove ao clicar no fechar', async () => {
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: false,
+      json: () => Promise.resolve({ erro: 'Credenciais inválidas' }),
     });
 
-    test('2️ - preenche campos com credenciais incorretas', () => {
-        fireEvent.change(screen.getByPlaceholderText(/email/i), {
-            target: { value: 'usuario@incorreto.com' }
-        });
-        fireEvent.change(screen.getByPlaceholderText(/senha/i), {
-            target: { value: 'senhaerrada' }
-        });
+    fireEvent.change(screen.getByPlaceholderText(/email/i), {
+      target: { value: 'usuario@incorreto.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/senha/i), {
+      target: { value: 'senhaerrada' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /entrar/i }));
 
-        expect(screen.getByDisplayValue('usuario@incorreto.com')).toBeInTheDocument();
-        expect(screen.getByDisplayValue('senhaerrada')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /entrando.../i })).toBeDisabled();
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/erro ao fazer login, verifique email e senha!/i)
+      ).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /fechar/i }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/erro ao fazer login, verifique email e senha!/i)
+      ).not.toBeInTheDocument()
+    );
+  });
+
+  test('marca checkbox "Lembre-se de mim"', () => {
+    const checkbox = screen.getByRole('checkbox', { name: /lembre-se de mim/i });
+    expect(checkbox).not.toBeChecked();
+
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+  });
+
+  test('realiza login com sucesso, salva email e redireciona uma vez', async () => {
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ usuario: { email: 'usuario@valido.com', favoritos: [] } }),
     });
 
-    test('3️ - mostra alerta após falha no login', async () => {
-        fetch.mockResolvedValueOnce({ ok: false });
-
-        fireEvent.click(screen.getByRole('button', { name: /entrar/i }));
-
-        expect(screen.getByRole('button', { name: /entrando.../i })).toBeInTheDocument();
-
-        await waitFor(() =>
-            expect(
-                screen.getByText(/erro ao fazer login, verifique email e senha!/i)
-            ).toBeInTheDocument()
-        );
-
-        expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/email/i), {
+      target: { value: 'usuario@valido.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/senha/i), {
+      target: { value: 'senhacorreta' },
     });
 
-    test('4️ - remove alerta ao clicar no "x"', async () => {
-        fetch.mockResolvedValueOnce({ ok: false });
+    fireEvent.click(screen.getByRole('checkbox', { name: /lembre-se de mim/i }));
+    fireEvent.click(screen.getByRole('button', { name: /entrar/i }));
 
-        render(
-            <AuthProvider>
-            <MemoryRouter initialEntries={['/login']}>
-                <Login />
-            </MemoryRouter>
-            </AuthProvider>
-        );
-
-        // Clica no botão "Entrar"
-        const [botaoEntrar] = screen.getAllByRole('button', { name: /entrar/i });
-        fireEvent.click(botaoEntrar);
-
-        // Aguarda o alerta aparecer
-        await waitFor(() =>
-            expect(
-                screen.getByText(/erro ao fazer login, verifique email e senha!/i)
-            ).toBeInTheDocument()
-        );
-
-        // Encontra o botão de fechar por posição
-        const botoes = screen.getAllByRole('button');
-        const fechar = botoes.find(btn =>
-            btn.textContent.trim() === 'x' || btn.textContent.trim() === '×'
-        );
-
-        expect(fechar).toBeDefined();
-        fireEvent.click(fechar);
-
-        // Aguarda alerta desaparecer
-        await waitFor(() =>
-            expect(
-                screen.queryByText(/erro ao fazer login, verifique email e senha!/i)
-            ).not.toBeInTheDocument()
-        );
-    });
-
-    test('5️- preenche campos com credenciais válidas', () => {
-        fireEvent.change(screen.getByPlaceholderText(/email/i), {
-            target: { value: 'usuario@valido.com' }
-        });
-        fireEvent.change(screen.getByPlaceholderText(/senha/i), {
-            target: { value: 'senhacorreta' }
-        });
-
-        expect(screen.getByDisplayValue('usuario@valido.com')).toBeInTheDocument();
-        expect(screen.getByDisplayValue('senhacorreta')).toBeInTheDocument();
-    });
-
-    test('6️ - marca checkbox "Lembrar se de mim"', () => {
-        const checkbox = screen.getByRole('checkbox', { name: /lembrar se de mim/i });
-        expect(checkbox).not.toBeChecked();
-
-        fireEvent.click(checkbox);
-        expect(checkbox).toBeChecked();
-    });
-
-    test('7️ - realiza login com sucesso e redireciona', async () => {
-        fetch.mockResolvedValueOnce({
-            ok: true,
-            json: () => Promise.resolve({ token: 'abc123' })
-        });
-
-        fireEvent.change(screen.getByPlaceholderText(/email/i), {
-            target: { value: 'usuario@valido.com' }
-        });
-        fireEvent.change(screen.getByPlaceholderText(/senha/i), {
-            target: { value: 'senhacorreta' }
-        });
-
-        fireEvent.click(screen.getByRole('checkbox', { name: /lembrar se de mim/i }));
-        fireEvent.click(screen.getByRole('button', { name: /entrar/i }));
-
-        expect(screen.getByRole('button', { name: /entrando.../i })).toBeInTheDocument();
-
-        await waitFor(() =>
-            expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
-        );
-    });
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledTimes(1));
+    expect(navigateMock).toHaveBeenCalledWith('/');
+    expect(localStorage.getItem('lembrarEmail')).toBe('usuario@valido.com');
+  });
 });

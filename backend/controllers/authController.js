@@ -35,7 +35,7 @@ async function loginUsuario(req, res, next) {
 
         if (error.status) status = error.status;
 
-        res.status(status).json({ erro: errorMessage, detalhes: error.response?.data || null });
+        res.status(status).json({ erro: errorMessage });
     }
 }
 

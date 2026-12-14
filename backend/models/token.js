@@ -34,6 +34,9 @@ const TokenSchema = new mongoose.Schema({
 
 // Cria um índice que remove automaticamente os tokens expirados
 TokenSchema.index({ expiraEm: 1 }, { expireAfterSeconds: 0 });
+TokenSchema.index({ accessToken: 1 });
+TokenSchema.index({ refreshToken: 1 });
+TokenSchema.index({ userId: 1 });
 
 // Exporta o modelo
 module.exports = mongoose.model('Token', TokenSchema);

@@ -10,6 +10,7 @@ import SugerirEdital from './pages/SugerirEditais';
 import Header from './components/Header';
 import Perfil from './components/Perfil';
 import AutoRefresh from './components/AutoRefresh';
+import PrivateRoute from './components/PrivateRoute';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { EditalProvider } from './contexts/EditalContext';
 
@@ -26,8 +27,22 @@ function AppContent() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/editais" element={<Editais />} />
-        <Route path="/sugerir" element={<SugerirEdital />} />
-        <Route path="/meu-perfil" element={<PaginaUsuario />} />
+        <Route
+          path="/sugerir"
+          element={
+            <PrivateRoute>
+              <SugerirEdital />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/meu-perfil"
+          element={
+            <PrivateRoute>
+              <PaginaUsuario />
+            </PrivateRoute>
+          }
+        />
         <Route path="/editais/:id" element={<EditalEspecifico />} />
         <Route path="*" element={<h1>Página Não Encontrada</h1>} />
       </Routes>
@@ -36,7 +51,6 @@ function AppContent() {
         <Perfil
           visivel={mostrarPerfil}
           fechar={() => setMostrarPerfil(false)}
-          dados={usuario}
         />,
         document.body
       )}

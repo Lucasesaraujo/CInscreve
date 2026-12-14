@@ -1,53 +1,46 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { useAuth } from "./AuthContext";
-import { toggleFavoritoEdital } from "../services/apiEditais";
-import { getUserData } from "../services/apiUser";
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useAuth } from './AuthContext';
+import { toggleFavoritoEdital } from '../services/apiEditais';
 
 const EditalContext = createContext();
 
 export function EditalProvider({ children }) {
   const { usuario } = useAuth();
-  const [favoritos, setFavoritos] = useState([]); // IDs de editais favoritados
+  const [favoritos, setFavoritos] = useState([]);
 
-  // 1. Inicializa favoritos ao carregar usuário
   useEffect(() => {
     if (!usuario) {
       setFavoritos([]);
       return;
     }
 
-    setFavoritos(usuario.favoritos);
-
+    const ids = (usuario.favoritos || []).map((fav) =>
+      typeof fav === 'string' ? fav : fav?._id
+    ).filter(Boolean);
+    setFavoritos(ids);
   }, [usuario]);
 
-  // 2. Alterna favorito de um edital
   const toggleFavorito = async (editalId) => {
     if (!usuario) {
-      alert("Você precisa estar logado para favoritar um edital!");
-      return;
+      throw new Error('Você precisa estar logado para favoritar um edital!');
     }
 
-    try {
-      await toggleFavoritoEdital(editalId); // chama a API
-      setFavoritos(prev => {
-        if (prev.includes(editalId)) {
-          return prev.filter(id => id !== editalId);
-        } else {
-          return [...prev, editalId];
-        }
-      });
-    } catch (err) {
-      console.error("Erro ao alternar favorito:", err);
-      alert(err.message || "Erro ao favoritar/desfavoritar edital.");
+    const data = await toggleFavoritoEdital(editalId);
+    if (Array.isArray(data?.favoritos)) {
+      setFavoritos(
+        data.favoritos.map((fav) => (typeof fav === 'string' ? fav : fav?._id)).filter(Boolean)
+      );
+    } else {
+      setFavoritos((prev) =>
+        prev.includes(editalId)
+          ? prev.filter((id) => id !== editalId)
+          : [...prev, editalId]
+      );
     }
+    return data;
   };
 
-  // 3. Verifica se um edital está favoritado
-  const isFavorito = (editalId) => {
-    if (favoritos){
-    return favoritos.includes(editalId);
-    }
-  };
+  const isFavorito = (editalId) => Boolean(favoritos?.includes(editalId));
 
   return (
     <EditalContext.Provider value={{ favoritos, toggleFavorito, isFavorito }}>
@@ -56,12 +49,11 @@ export function EditalProvider({ children }) {
   );
 }
 
-// Hook para usar EditalContext
 // eslint-disable-next-line react-refresh/only-export-components
 export function useEdital() {
   const context = useContext(EditalContext);
   if (!context) {
-    throw new Error("useEdital deve ser usado dentro de um EditalProvider");
+    throw new Error('useEdital deve ser usado dentro de um EditalProvider');
   }
   return context;
 }

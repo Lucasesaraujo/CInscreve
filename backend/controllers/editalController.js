@@ -1,9 +1,8 @@
-const Edital = require('../models/edital');
-const logger = require('../config/logger');
 const { listarEditaisService, validarEditalService, buscarEditalByIdService, criarEditalService, atualizarEditalService, listarDestaquesService, removerEditalService, denunciarEditalService } = require('../services/editalServices');
+const logger = require('../config/logger');
 
 // GET Controller para listar os editais
-const listarEditais = async (req, res) => {
+const listarEditais = async (req, res, next) => {
   try {
     const resultado = await listarEditaisService(req.query);
     res.json(resultado);
@@ -12,10 +11,9 @@ const listarEditais = async (req, res) => {
   }
 };
 
-// GET Controller para buscar edital por ID (AGORA MAIS SIMPLES)
+// GET Controller para buscar edital por ID
 async function buscarEdital(req, res, next) {
   try {
-    // Passa req.usuario?.id para o serviço, que agora fará a lógica de cálculo
     const edital = await buscarEditalByIdService(req.params.id, req.usuario?.id);
 
     if (!edital) {
@@ -24,41 +22,41 @@ async function buscarEdital(req, res, next) {
       return next(error);
     }
 
-    res.json(edital); // Retorna o objeto edital já processado pelo serviço
+    res.json(edital);
   } catch (error) {
-    next(error); // Passa o erro para o middleware global
+    next(error);
   }
 }
 
 // POST Controller para criar um novo edital
-const criarEdital = async (req, res, next) => { 
+const criarEdital = async (req, res, next) => {
   try {
     const novoEdital = await criarEditalService(req.body, req.usuario.id);
     res.status(201).json(novoEdital);
   } catch (error) {
-    next(error); // Passa o erro para o middleware de tratamento de erros global
+    next(error);
   }
 };
 
-// PUT Controller para editar um parâmetro do edital
-const atualizarEdital = async (req, res, next) => { 
+// PUT Controller para editar um edital (somente autor)
+const atualizarEdital = async (req, res, next) => {
   try {
-    const editalAtualizado = await atualizarEditalService(req.params.id, req.body);
+    const editalAtualizado = await atualizarEditalService(req.params.id, req.body, req.usuario.id);
     if (!editalAtualizado) {
       const error = new Error('Edital não encontrado!');
-      error.status = 404; // Define o status para o middleware de erro
+      error.status = 404;
       return next(error);
     }
     res.json(editalAtualizado);
   } catch (error) {
-    next(error); // Passa o erro
+    next(error);
   }
 };
 
-// DELETE Controller para deletar um edital
-const removerEdital = async (req, res, next) => { 
+// DELETE Controller para deletar um edital (somente autor)
+const removerEdital = async (req, res, next) => {
   try {
-    const editalRemovido = await removerEditalService(req.params.id);
+    const editalRemovido = await removerEditalService(req.params.id, req.usuario.id);
     if (!editalRemovido) {
       const error = new Error('Edital não encontrado!');
       error.status = 404;
@@ -71,7 +69,7 @@ const removerEdital = async (req, res, next) => {
 };
 
 // POST Controller para validar um edital
-const validarEdital = async (req, res, next) => { // Adicione 'next'
+const validarEdital = async (req, res, next) => {
   try {
     const edital = await validarEditalService(req.params.id, req.usuario.id);
     res.json({ mensagem: 'Edital validado com sucesso!', edital });
@@ -80,20 +78,22 @@ const validarEdital = async (req, res, next) => { // Adicione 'next'
   }
 };
 
-const listarNaoValidados = async (req, res) => {
+// GET Controller para listar editais não validados
+const listarNaoValidados = async (req, res, next) => {
   try {
-    const editais = await Edital.find({ validado: false });
-    res.json(editais);
+    const resultado = await listarEditaisService({ ...req.query, validado: 'false' });
+    res.json(resultado.editais);
   } catch (error) {
-    res.status(500).json({ erro: 'Erro ao listar editais não validados' });
+    next(error);
   }
 };
 
-// NOVO CONTROLLER: Para listar editais em destaque
+// GET Controller para listar editais em destaque
 async function listarDestaques(req, res, next) {
   try {
-    const limit = parseInt(req.query.limit) || 6;
-    const editais = await listarDestaquesService(limit); // <--- CHAMA O SERVIÇO RENOMEADO
+    const rawLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isNaN(rawLimit) ? 6 : Math.min(Math.max(rawLimit, 1), 50);
+    const editais = await listarDestaquesService(limit);
     res.status(200).json({ editais });
   } catch (error) {
     logger.error('Erro no controller ao listar editais em destaque:', error.message, error);
@@ -101,21 +101,19 @@ async function listarDestaques(req, res, next) {
   }
 }
 
-// PATCH - Controller para denunciar um edital
+// POST Controller para denunciar um edital
 async function denunciarEdital(req, res, next) {
   const editalId = req.params.id;
-  const userId = req.usuario.id; // ID do usuário logado do authMiddleware
+  const userId = req.usuario.id;
 
   try {
-      const resultado = await denunciarEditalService(editalId, userId);
-      res.status(200).json(resultado);
+    const resultado = await denunciarEditalService(editalId, userId);
+    res.status(200).json(resultado);
   } catch (error) {
-      // O middleware de erro global (`app.js`) tratará o status do erro (404, 409, 500)
-      next(error);
+    next(error);
   }
 }
 
-// Exportando os Controllers
 module.exports = {
   listarEditais,
   criarEdital,
@@ -125,5 +123,5 @@ module.exports = {
   validarEdital,
   listarNaoValidados,
   listarDestaques,
-  denunciarEdital
+  denunciarEdital,
 };

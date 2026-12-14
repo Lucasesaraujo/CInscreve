@@ -1,1 +1,2 @@
-docker system prune -a
+#!/bin/sh
+docker compose down --rmi local --volumes
