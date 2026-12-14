@@ -4,7 +4,7 @@ import Tipografia from '../components/Tipografia';
 import Botao from '../components/Botao';
 import Carrossel from '../components/Carrossel';
 import Funcionalidade from '../components/Funcionalidade';
-import Logo from '../assets/editais2.png';
+import Logo from '../assets/editais2.webp';
 import { getEditaisNaoValidados } from '../services/apiEditais';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';

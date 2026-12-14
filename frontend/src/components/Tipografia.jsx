@@ -1,40 +1,39 @@
-import React from 'react'
+import React from 'react';
 
-export default function Tipografia({ children, tipo = 'titulo', className = '' }) {
-  // define estilos baseados no tipo
+const TAGS_PADRAO = {
+  titulo: 'h1',
+  subtitulo: 'h2',
+  texto: 'p',
+  legenda: 'span',
+};
+
+export default function Tipografia({ children, tipo = 'titulo', as, className = '' }) {
   const estilos = {
     titulo: {
       fonte: 'font-montserrat',
       peso: 'font-bold',
-      tamanho: 'text-4xl', // ~32px
+      tamanho: 'text-4xl',
     },
     subtitulo: {
       fonte: 'font-montserrat',
       peso: 'font-medium',
-      tamanho: 'text-2xl', // ~24px
+      tamanho: 'text-2xl',
     },
     texto: {
       fonte: 'font-lato',
-      peso: 'font-regular',
-      tamanho: 'text-base', // ~16px
+      peso: 'font-normal',
+      tamanho: 'text-base',
     },
     legenda: {
       fonte: 'font-lato',
       peso: 'font-light',
-      tamanho: 'text-sm', // ~14px
+      tamanho: 'text-sm',
     },
-  }
+  };
 
-  const estilo = estilos[tipo] || estilos.texto
-  const classes = `${estilo.fonte} ${estilo.peso} ${estilo.tamanho} ${className}`
+  const estilo = estilos[tipo] || estilos.texto;
+  const Tag = as || TAGS_PADRAO[tipo] || 'p';
+  const classes = `${estilo.fonte} ${estilo.peso} ${estilo.tamanho} ${className}`;
 
-  return <p className={classes}>{children}</p>
+  return <Tag className={classes}>{children}</Tag>;
 }
- 
-/*
-comandos importantes:
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-node server.js
-npx prisma studio
-npm run dev
-*/

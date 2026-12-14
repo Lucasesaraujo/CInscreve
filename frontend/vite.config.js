@@ -7,9 +7,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    setupFiles: './src/setupTests.js'
+    setupFiles: './src/services/setupTests.js',
   },
   server: {
-    port: 5002
-  }
+    port: 5002,
+  },
 });

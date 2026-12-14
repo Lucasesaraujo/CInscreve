@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { User } from 'lucide-react';
-import Logo from '../assets/logo.png';
+import Logo from '../assets/logo.webp';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 

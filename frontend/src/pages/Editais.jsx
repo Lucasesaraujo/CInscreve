@@ -14,7 +14,7 @@ import Tipografia from '../components/Tipografia';
 import Card from '../components/Card';
 import Carrossel from '../components/Carrossel';
 import { Search, ChevronDown } from 'lucide-react';
-import Logo from '../assets/editais.png';
+import Logo from '../assets/editais.webp';
 
 const formatarEditalParaCard = (edital) => ({
   variante: 'simples',
