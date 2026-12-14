@@ -1,79 +1,54 @@
-// URL base do backend
-const URL = "http://localhost:3002";
-const BASE_URL = `${URL}/api/auth`;
+import { API_BASE_URL } from './apiConfig';
+import { getUserData } from './apiUser';
 
-// Permite sobrescrever a URL via variável de ambiente
+const BASE_URL = `${API_BASE_URL}/api/auth`;
 const AUTH_BASE_URL = import.meta.env.VITE_AUTH_BASE_URL || BASE_URL;
 
-/**
- * Busca dados do usuário logado.
- * Retorna null se não estiver autenticado ou sessão expirada.
- */
-export const getUserData = async () => {
-    try {
-        const response = await fetch(`${AUTH_BASE_URL}/me`, {
-            method: 'GET',
-            credentials: 'include', // envia cookies de sessão
-        });
+export { getUserData };
 
-        if (!response.ok) {
-            console.error('[!] Usuário não autenticado ou sessão expirada. Retornando null para getUserData.');
-            return null;
-        }
+export async function loginUser(email, password) {
+  const res = await fetch(`${AUTH_BASE_URL}/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email, password }),
+  });
 
-        const data = await response.json();
-        return data; // retorna os dados do usuário (objeto user/ngo)
-    } catch (error) {
-        console.error('Erro ao buscar dados do usuário:', error);
-        return null;
-    }
-};
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.erro || 'Erro ao fazer login');
+  }
 
-/**
- * Faz logout do usuário.
- * Retorna true se sucesso, lança erro se falhar.
- */
-export async function logoutUser() {
-    try {
-        const res = await fetch(`${BASE_URL}/logout`, {
-            method: 'POST',
-            credentials: 'include', // envia cookies
-            headers: {
-                'Content-Type': 'application/json'
-            }
-        });
-
-        if (!res.ok) {
-            throw new Error(`Erro ao fazer logout: ${res.status} ${res.statusText}`);
-        }
-
-        return true; // Logout realizado com sucesso
-    } catch (err) {
-        console.error("Erro em logoutUser:", err);
-        throw err;
-    }
+  return res.json();
 }
 
-/**
- * Renova o access token usando refresh token armazenado em cookie.
- * Lança erro se falhar.
- */
+export async function logoutUser() {
+  const res = await fetch(`${AUTH_BASE_URL}/logout`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Erro ao fazer logout: ${res.status} ${res.statusText}`);
+  }
+
+  return true;
+}
+
 export const refreshToken = async () => {
-    try {
-        const res = await fetch(`${BASE_URL}/refresh`, {
-            method: 'POST',
-            credentials: 'include', // envia cookies
-        });
+  const res = await fetch(`${AUTH_BASE_URL}/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+  });
 
-        if (!res.ok) {
-            throw new Error('Refresh falhou');
-        }
+  if (!res.ok) {
+    throw new Error('Refresh falhou');
+  }
 
-        console.log('[✅] Token renovado com sucesso');
-        const data = await res.json();
-        return data.accessToken; // retorna novo accessToken
-    } catch (err) {
-        console.warn('[⚠️] Erro ao renovar token:', err);
-        throw err;
-    }
+  return true;
 };

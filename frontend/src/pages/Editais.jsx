@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
+  buscarEditais,
   getEditaisValidados,
   getEditaisDestaque,
-  getEditaisNaoValidados
+  getEditaisNaoValidados,
 } from '../services/apiEditais';
+import { CATEGORIAS, resolveAssetUrl } from '../services/apiConfig';
 import { useLocation } from 'react-router-dom';
-import Header from '../components/Header';
 import Footer from '../components/Footer';
 import Input from '../components/Input';
 import Botao from '../components/Botao';
@@ -13,8 +14,17 @@ import Tipografia from '../components/Tipografia';
 import Card from '../components/Card';
 import Carrossel from '../components/Carrossel';
 import { Search, ChevronDown } from 'lucide-react';
-import Fundo from '../assets/base.png';
 import Logo from '../assets/editais.png';
+
+const formatarEditalParaCard = (edital) => ({
+  variante: 'simples',
+  titulo: edital.nome,
+  instituicao: edital.organizacao,
+  descricao: edital.descricao,
+  imagem: resolveAssetUrl(edital.imagem?.[0], 'https://via.placeholder.com/400x300'),
+  area: edital.categoria || 'Outros',
+  _id: edital._id || 'Erro',
+});
 
 export default function Edital() {
   const location = useLocation();
@@ -31,32 +41,16 @@ export default function Edital() {
   const [buscaDisparada, setBuscaDisparada] = useState(false);
 
   const buscarEditaisPorUrl = async () => {
-    const params = new URLSearchParams();
-
-    if (termoBusca) params.append('nome', termoBusca);
-    if (categoriaSelecionada) params.append('area', categoriaSelecionada);
-
-    const url = `http://localhost:3002/editais?${params.toString()}`;
-
     try {
       setQuantidadeRenderizada(9);
       setBuscaDisparada(true);
 
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Erro ao buscar editais');
+      const filtros = {};
+      if (termoBusca) filtros.nome = termoBusca;
+      if (categoriaSelecionada) filtros.area = categoriaSelecionada;
 
-      const data = await response.json();
-      const formatar = (edital) => ({
-        variante: 'simples',
-        titulo: edital.nome,
-        instituicao: edital.organizacao,
-        descricao: edital.descricao,
-        imagem: edital.imagem?.[0] || 'https://via.assets.so/img.jpg?w=400&h=300&tc=blue&bg=#cecece&t=nome_ong',
-        area: edital.categoria || 'Outros',
-        _id: edital._id || 'Erro'
-      });
-
-      const formatados = data.editais.map(formatar);
+      const data = await buscarEditais(filtros, { limit: 100 });
+      const formatados = data.editais.map(formatarEditalParaCard);
       setEditaisFiltradosEBuscados(formatados);
 
       const mensagem =
@@ -64,7 +58,6 @@ export default function Edital() {
           ? 'Nenhum edital encontrado com os critérios selecionados.'
           : `Resultados para: ${termoBusca || 'sem termo'} + área: ${categoriaSelecionada || 'todas'}`;
       setDisplayStatusMessage(mensagem);
-
     } catch (erro) {
       console.error('Erro ao buscar editais:', erro);
       setEditaisFiltradosEBuscados([]);
@@ -74,63 +67,37 @@ export default function Edital() {
   };
 
   useEffect(() => {
-    const formatar = (edital) => ({
-      variante: 'simples',
-      titulo: edital.nome,
-      instituicao: edital.organizacao,
-      descricao: edital.descricao,
-      imagem: edital.imagem?.[0] || 'https://via.assets.so/img.jpg?w=400&h=300&tc=blue&bg=#cecece&t=nome_ong',
-      area: edital.categoria || 'Outros',
-      _id: edital._id || 'Erro'
-    });
-
     getEditaisValidados().then(({ editais }) =>
-      setCardsValidados(editais.map(formatar))
+      setCardsValidados(editais.map(formatarEditalParaCard))
     );
 
     getEditaisDestaque().then(({ editais }) =>
-      setCardsDestaque(editais.map(formatar))
+      setCardsDestaque(editais.map(formatarEditalParaCard))
     );
 
     getEditaisNaoValidados().then(({ editais }) =>
-      setCardsNaoValidados(editais.map(formatar))
+      setCardsNaoValidados(editais.map(formatarEditalParaCard))
     );
   }, []);
 
   useEffect(() => {
     if (!tipoRecebido) return;
 
-    const formatar = (edital) => ({
-      variante: 'simples',
-      titulo: edital.nome,
-      instituicao: edital.organizacao,
-      descricao: edital.descricao,
-      imagem: edital.imagem?.[0] || 'https://via.assets.so/img.jpg?w=400&h=300',
-      area: edital.categoria || 'Outros',
-      _id: edital._id || 'Erro'
-    });
-
     const buscarPorTipo = async () => {
       let resposta;
-      if (tipoRecebido === 'validados') resposta = await getEditaisValidados();
-      else if (tipoRecebido === 'destaque') resposta = await getEditaisDestaque();
-      else if (tipoRecebido === 'nao-validados') resposta = await getEditaisNaoValidados();
+      if (tipoRecebido === 'validados') resposta = await getEditaisValidados(100);
+      else if (tipoRecebido === 'destaque') resposta = await getEditaisDestaque(24);
+      else if (tipoRecebido === 'nao-validados') resposta = await getEditaisNaoValidados(100);
       else return;
 
-      const formatados = resposta.editais.map(formatar);
+      const formatados = resposta.editais.map(formatarEditalParaCard);
       setEditaisFiltradosEBuscados(formatados);
       setBuscaDisparada(true);
-      let mensagem = '';
 
-      if (tipoRecebido === 'validados') {
-        mensagem = 'Editais do tipo: Validados';
-      } else if (tipoRecebido === 'destaque') {
-        mensagem = 'Editais do tipo: Em destaque';
-      } else if (tipoRecebido === 'nao-validados') {
-        mensagem = 'Editais do tipo: Não validados';
-      } else {
-        mensagem = 'Filtrados';
-      }
+      let mensagem = 'Filtrados';
+      if (tipoRecebido === 'validados') mensagem = 'Editais do tipo: Validados';
+      else if (tipoRecebido === 'destaque') mensagem = 'Editais do tipo: Em destaque';
+      else if (tipoRecebido === 'nao-validados') mensagem = 'Editais do tipo: Não validados';
 
       setDisplayStatusMessage(mensagem);
       setQuantidadeRenderizada(9);
@@ -140,22 +107,36 @@ export default function Edital() {
   }, [tipoRecebido]);
 
   useEffect(() => {
-    const todos = [...cardsValidados, ...cardsDestaque, ...cardsNaoValidados];
-    let resultado = todos;
+    if (!categoriaSelecionada && !termoBusca) {
+      if (!tipoRecebido) {
+        setEditaisFiltradosEBuscados([]);
+        setDisplayStatusMessage('');
+        setBuscaDisparada(false);
+      }
+      return;
+    }
+
+    const unicosMap = new Map();
+    [...cardsValidados, ...cardsDestaque, ...cardsNaoValidados].forEach((item) => {
+      if (item._id) unicosMap.set(item._id, item);
+    });
+    let resultado = Array.from(unicosMap.values());
     let mensagem = '';
 
     if (categoriaSelecionada) {
-      resultado = resultado.filter(edital =>
-        edital.area?.toLowerCase() === categoriaSelecionada.toLowerCase()
+      resultado = resultado.filter(
+        (edital) => edital.area?.toLowerCase() === categoriaSelecionada.toLowerCase()
       );
       mensagem = `Editais filtrados por área: "${categoriaSelecionada}"`;
     }
 
     if (termoBusca) {
-      resultado = resultado.filter(edital =>
-        edital.titulo?.toLowerCase().includes(termoBusca.toLowerCase()) ||
-        edital.instituicao?.toLowerCase().includes(termoBusca.toLowerCase()) ||
-        edital.descricao?.toLowerCase().includes(termoBusca.toLowerCase())
+      const termoLower = termoBusca.toLowerCase();
+      resultado = resultado.filter(
+        (edital) =>
+          edital.titulo?.toLowerCase().includes(termoLower) ||
+          edital.instituicao?.toLowerCase().includes(termoLower) ||
+          edital.descricao?.toLowerCase().includes(termoLower)
       );
       mensagem += mensagem
         ? ` + busca por: "${termoBusca}"`
@@ -165,11 +146,10 @@ export default function Edital() {
     setEditaisFiltradosEBuscados(resultado);
     setDisplayStatusMessage(mensagem);
     setQuantidadeRenderizada(9);
-  }, [termoBusca, categoriaSelecionada, cardsValidados, cardsDestaque, cardsNaoValidados]);
+  }, [termoBusca, categoriaSelecionada, cardsValidados, cardsDestaque, cardsNaoValidados, tipoRecebido]);
 
   return (
     <section className="relative text-zinc-800 w-full min-h-screen bg-[#C7E5FD]">
-
       <section className="w-full bg-[#f0f7fd] py-24 relative">
         <div className="flex flex-col md:flex-row items-center gap-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="md:w-1/2">
@@ -194,6 +174,7 @@ export default function Edital() {
                   variante="azul-escuro"
                   className="rounded-l-none px-3 py-[0.44rem] !w-10 flex items-center justify-center h-[40px] -ml-px cursor-pointer"
                   onClick={buscarEditaisPorUrl}
+                  aria-label="Pesquisar"
                 >
                   <Search className="w-4 h-4" />
                 </Botao>
@@ -209,17 +190,11 @@ export default function Edital() {
                   }}
                 >
                   <option value="">Escolha uma área...</option>
-                  <option value="Outros">Outros</option>
-                  <option value="Tecnologia">Tecnologia</option>
-                  <option value="Cultura">Cultura</option>
-                  <option value="Inovação">Inovação</option>
-                  <option value="Meio Ambiente">Meio Ambiente</option>
-                  <option value="Saúde">Saúde</option>
-                  <option value="Esporte">Esporte</option>
-                  <option value="Educação">Educação</option>
-                  <option value="Emprego">Emprego</option>
-                  <option value="Ciência">Ciência</option>
-                  <option value="Audiovisual">Audiovisual</option>
+                  {CATEGORIAS.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
                 </select>
                 <div className="absolute right-0 top-0 h-full w-[27%] pointer-events-none">
                   <Botao
@@ -263,16 +238,17 @@ export default function Edital() {
             </Tipografia>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-y-16 gap-x-16 mt-10 w-full pl-16">
-              {editaisFiltradosEBuscados.slice(0, quantidadeRenderizada).map((edital, index) => (
-                <Card key={index} {...edital} />
+              {editaisFiltradosEBuscados.slice(0, quantidadeRenderizada).map((edital) => (
+                <Card key={edital._id} {...edital} />
               ))}
             </div>
 
             {editaisFiltradosEBuscados.length > quantidadeRenderizada && (
               <div className="flex justify-center mt-16 mb-0">
-                <Botao className='cursor-pointer'
+                <Botao
+                  className="cursor-pointer"
                   variante="azul-escuro"
-                  onClick={() => setQuantidadeRenderizada(quantidadeRenderizada + 9)}
+                  onClick={() => setQuantidadeRenderizada((prev) => prev + 9)}
                 >
                   Carregar mais
                 </Botao>

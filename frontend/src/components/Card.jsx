@@ -1,8 +1,9 @@
-import React from 'react'
-import Botao from './Botao'
-import Tipografia from './Tipografia'
-import { Heart, Bell } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import React from 'react';
+import Botao from './Botao';
+import Tipografia from './Tipografia';
+import { Heart } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { resolveAssetUrl } from '../services/apiConfig';
 
 export default function Card({
   variante = 'simples',
@@ -13,16 +14,15 @@ export default function Card({
   area = 'label',
   favoritoInicial = false,
   onToggleFavorito,
-  _id
+  _id,
 }) {
-  const base = 'bg-white rounded-xl shadow border flex flex-col justify-between'
+  const base = 'bg-white rounded-xl shadow border flex flex-col justify-between';
 
   const estilos = {
     simples: 'w-[300px] h-[300px] p-4 items-center text-center border-zinc-200',
     detalhado: 'w-[360px] h-[320px] border-zinc-200 p-6',
-  }
+  };
 
-  // Usa os valores vindos do pai para o estado
   const favorito = favoritoInicial;
   const navigate = useNavigate();
 
@@ -31,54 +31,58 @@ export default function Card({
       <div
         className={`${base} ${estilos.detalhado} transition-transform duration-300 ease-in-out hover:-translate-y-2 hover:shadow-lg`}
       >
-
         <div>
-          <Tipografia
-            tipo="subtitulo"
-            className="mb-2 line-clamp-2"
-          >
+          <Tipografia tipo="subtitulo" className="mb-2 line-clamp-2">
             {titulo}
           </Tipografia>
 
           <hr className="mb-4" />
 
-          <Tipografia
-            tipo="texto"
-            className="text-zinc-700 text-sm line-clamp-5"
-          >
+          <Tipografia tipo="texto" className="text-zinc-700 text-sm line-clamp-5">
             {descricao}
           </Tipografia>
         </div>
 
         <div onClick={() => navigate(`/editais/${_id}`)} className="flex items-center gap-28 mt-4">
-          <Botao className='cursor-pointer' variante="card-detalhado">Conhecer</Botao>
+          <Botao className="cursor-pointer" variante="card-detalhado">
+            Conhecer
+          </Botao>
 
           <div className="flex items-center gap-6 mt-2 ml-14">
-            {/* botão de favoritar */}
-            <button onClick={onToggleFavorito} aria-label="Favoritar" className='cursor-pointer'>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorito?.(e);
+              }}
+              aria-label="Favoritar"
+              className="cursor-pointer"
+            >
               <Heart
                 className={`w-5 h-5 ${favorito ? 'text-red-500' : 'text-zinc-700 hover:text-red-500'}`}
                 fill={favorito ? 'currentColor' : 'none'}
               />
             </button>
-
           </div>
         </div>
       </div>
-    )
+    );
   }
 
-  // Card simples
+  const imagemResolvida = resolveAssetUrl(
+    Array.isArray(imagem) ? imagem[0] : imagem,
+    'https://via.placeholder.com/300x200'
+  );
+
   return (
     <div
       onClick={() => navigate(`/editais/${_id}`)}
       className={`${base} ${estilos.simples} transition-transform duration-300 ease-in-out hover:-translate-y-2 hover:shadow-lg cursor-pointer`}
     >
-
       <div>
         <div className="mb-3">
           <img
-            src={imagem || 'https://via.placeholder.com/300x200'}
+            src={imagemResolvida}
             alt={titulo}
             className="w-full h-36 object-cover rounded-md"
           />
@@ -102,5 +106,5 @@ export default function Card({
         </Botao>
       </div>
     </div>
-  )
+  );
 }
