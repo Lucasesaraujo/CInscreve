@@ -1,10 +1,64 @@
 const Edital = require('../models/edital');
+const User = require('../models/user');
 const { construirFiltroEditais } = require('../utils/filtrosEditais');
 const { configurarPaginacaoOrdenacao } = require('../utils/paginacao');
 const logger = require('../config/logger');
 const defaultImages = require('../utils/defaultImages');
 
-const REPORT_THRESHOLD = 2;
+const CAMPOS_EDITAL_PERMITIDOS = [
+  'nome',
+  'categoria',
+  'organizacao',
+  'descricao',
+  'periodoInscricao',
+  'link',
+  'anexos',
+  'imagem',
+];
+
+const getReportThreshold = () => Number.parseInt(process.env.REPORT_THRESHOLD, 10) || 5;
+
+function createHttpError(message, status) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function sanitizeEditalInput(dados = {}) {
+  const sanitized = {};
+  for (const campo of CAMPOS_EDITAL_PERMITIDOS) {
+    if (dados[campo] !== undefined) {
+      sanitized[campo] = dados[campo];
+    }
+  }
+  return sanitized;
+}
+
+function validarPeriodoInscricao(inicio, fim) {
+  if (!inicio || !fim) {
+    throw createHttpError('As datas de início e fim do período de inscrição são obrigatórias.', 400);
+  }
+
+  const dataInicio = new Date(inicio);
+  const dataFim = new Date(fim);
+
+  if (Number.isNaN(dataInicio.getTime()) || Number.isNaN(dataFim.getTime())) {
+    throw createHttpError('Datas do período de inscrição inválidas.', 400);
+  }
+
+  if (dataFim < dataInicio) {
+    throw createHttpError('A data de fim deve ser posterior à data de início', 400);
+  }
+
+  return { inicio: dataInicio, fim: dataFim };
+}
+
+async function limparReferenciasEditalEmUsuarios(editalId) {
+  await User.updateMany(
+    { $or: [{ favoritos: editalId }, { notificacoes: editalId }] },
+    { $pull: { favoritos: editalId, notificacoes: editalId } }
+  );
+}
 
 async function listarEditaisService(query) {
   const filtro = construirFiltroEditais(query);
@@ -26,123 +80,148 @@ async function listarEditaisService(query) {
 async function validarEditalService(idEdital, userId) {
   const edital = await Edital.findById(idEdital);
   if (!edital) {
-    const error = new Error('Edital não encontrado');
-    error.status = 404;
-    return Promise.reject(error);
+    throw createHttpError('Edital não encontrado', 404);
   }
 
-  if (edital.sugeridoPor?.toString() === userId.toString()) {
-    const error = new Error('Você não pode validar o edital que sugeriu');
-    error.status = 400;
-    return Promise.reject(error);
+  const userIdStr = userId.toString();
+
+  if (edital.sugeridoPor?.toString() === userIdStr) {
+    throw createHttpError('Você não pode validar o edital que sugeriu', 400);
   }
 
-  if (edital.validadoPor.some(u => u.toString() === userId.toString())) {
-    const error = new Error('Você já validou esse edital');
-    error.status = 400;
-    return Promise.reject(error);
+  if (edital.denunciadoPor?.some((u) => u.toString() === userIdStr)) {
+    throw createHttpError('Você não pode validar um edital que já denunciou', 400);
   }
 
-  edital.validadoPor.push(userId);
-
-  if (edital.validadoPor.length >= 3) {
-    edital.validado = true;
+  if (edital.validadoPor?.some((u) => u.toString() === userIdStr)) {
+    throw createHttpError('Você já validou esse edital', 400);
   }
 
-  await edital.save();
-  return edital;
+  let atualizado = await Edital.findByIdAndUpdate(
+    idEdital,
+    { $addToSet: { validadoPor: userId } },
+    { new: true }
+  );
+
+  if (atualizado && atualizado.validadoPor.length >= 3 && !atualizado.validado) {
+    atualizado = await Edital.findByIdAndUpdate(
+      idEdital,
+      { $set: { validado: true } },
+      { new: true }
+    );
+  }
+
+  return atualizado;
 }
 
-async function buscarEditalByIdService(idEdital, usuarioId) { // Adicionado 'usuarioId' novamente aqui
+async function buscarEditalByIdService(idEdital, usuarioId) {
   try {
-      // Inclui os .populate() e busca o usuário que fez a requisição
-      const edital = await Edital.findById(idEdital)
-          .populate('sugeridoPor', 'email')
-          .populate('validadoPor', 'email')
-          .populate('denunciadoPor', 'email')
-          .populate('favoritadoPor', 'email');
+    const edital = await Edital.findById(idEdital).select('-__v');
 
-      if (!edital) {
-          return null; // Retorna null se não encontrar
-      }
+    if (!edital) {
+      return null;
+    }
 
-      const editalObj = edital.toObject();
+    const editalObj = edital.toObject();
+    const userLoggedIdStr = usuarioId ? usuarioId.toString() : null;
 
-      // Lógica para verificar se o usuário logado já validou ou favoritou
-      const userLoggedIdStr = usuarioId ? usuarioId.toString() : null;
+    const validacoes = edital.validadoPor || [];
+    const denuncias = edital.denunciadoPor || [];
+    const favoritos = edital.favoritadoPor || [];
 
-      editalObj.usuarioJaValidou = userLoggedIdStr && edital.validadoPor.some(val => val && val._id?.toString() === userLoggedIdStr) || false;
-      editalObj.usuarioJaFavoritou = userLoggedIdStr && edital.favoritadoPor.some(fav => fav && fav._id?.toString() === userLoggedIdStr) || false;
+    editalObj.usuarioJaValidou = Boolean(
+      userLoggedIdStr && validacoes.some((val) => val && val.toString() === userLoggedIdStr)
+    );
+    editalObj.usuarioJaDenunciou = Boolean(
+      userLoggedIdStr && denuncias.some((den) => den && den.toString() === userLoggedIdStr)
+    );
+    editalObj.usuarioJaFavoritou = Boolean(
+      userLoggedIdStr && favoritos.some((fav) => fav && fav.toString() === userLoggedIdStr)
+    );
+    editalObj.ehAutor = Boolean(
+      userLoggedIdStr && edital.sugeridoPor && edital.sugeridoPor.toString() === userLoggedIdStr
+    );
 
-      // Adiciona contagens
-      editalObj.validacoesCount = edital.validadoPor.length;
-      editalObj.denunciasCount = edital.denunciadoPor.length;
+    editalObj.validacoesCount = validacoes.length;
+    editalObj.denunciasCount = denuncias.length;
 
-      return editalObj; // Retorna o objeto edital processado
+    delete editalObj.validadoPor;
+    delete editalObj.denunciadoPor;
+    delete editalObj.favoritadoPor;
+    delete editalObj.notificadoPor;
+    delete editalObj.sugeridoPor;
+
+    return editalObj;
   } catch (error) {
-      logger.error(`Erro no serviço ao buscar edital por ID ${idEdital}:`, error.message, error);
-      throw error;
+    logger.error(`Erro no serviço ao buscar edital por ID ${idEdital}:`, error.message, error);
+    throw error;
   }
 }
 
-// Criar um novo edital
 async function criarEditalService(dados, idUsuario) {
-  if (dados.periodoInscricao) {
-    const { inicio, fim } = dados.periodoInscricao;
+  const sanitized = sanitizeEditalInput(dados);
 
-    const dataInicio = inicio ? new Date(inicio) : null;
-    const dataFim = fim ? new Date(fim) : null;
-
-    if (dataInicio instanceof Date && !isNaN(dataInicio.getTime()) && dataFim instanceof Date && !isNaN(dataFim.getTime())) {
-      if (dataFim < dataInicio) {
-        const error = new Error('A data de fim deve ser posterior à data de início');
-        error.status = 400; // Define o status para o middleware de erro
-        throw error;
-      }
-    }
+  if (sanitized.periodoInscricao) {
+    sanitized.periodoInscricao = validarPeriodoInscricao(
+      sanitized.periodoInscricao.inicio,
+      sanitized.periodoInscricao.fim
+    );
   }
 
-  if ((!dados.imagem || dados.imagem.length === 0) && dados.categoria) {
-    const fileName = defaultImages[dados.categoria] || defaultImages['Outros'];
-    const imagePath = `http://localhost:3002/assets/default_covers/${fileName}`;
-    dados.imagem = [imagePath];
-  } else if (!dados.imagem || dados.imagem.length === 0) {
-    // Se o usuário não forneceu categoria, mas a imagem está vazia
-    const imagePath = `http://localhost:3002/assets/default_covers/${defaultImages['Outros']}`;
-    dados.imagem = [imagePath];
+  if (!sanitized.imagem || sanitized.imagem.length === 0) {
+    const fileName = defaultImages[sanitized.categoria] || defaultImages.Outros;
+    sanitized.imagem = [`/assets/default_covers/${fileName}`];
   }
 
-  dados.sugeridoPor = idUsuario;
-  const novoEdital = new Edital(dados);
+  const novoEdital = new Edital({
+    ...sanitized,
+    validado: false,
+    sugeridoPor: idUsuario,
+    validadoPor: [],
+    denunciadoPor: [],
+    favoritadoPor: [],
+    notificadoPor: [],
+  });
+
   return await novoEdital.save();
 }
 
-// Atualizar edital existente
-async function atualizarEditalService(id, dadosAtualizados) {
-  // Se 'periodoInscricao' está sendo atualizado, faça a validação de data
-  if (dadosAtualizados.periodoInscricao) {
-    const { inicio, fim } = dadosAtualizados.periodoInscricao;
-
-    // Converte para objetos Date se forem strings
-    const dataInicio = inicio ? new Date(inicio) : null;
-    const dataFim = fim ? new Date(fim) : null;
-
-    // Se ambas as datas estão presentes e são válidas (não NaN), faça a comparação
-    if (dataInicio instanceof Date && !isNaN(dataInicio.getTime()) && dataFim instanceof Date && !isNaN(dataFim.getTime())) {
-      if (dataFim < dataInicio) {
-        const error = new Error('A data de fim deve ser posterior à data de início');
-        error.status = 400;
-        throw error;
-      }
-    }
+async function atualizarEditalService(id, dadosAtualizados, userId) {
+  const edital = await Edital.findById(id);
+  if (!edital) {
+    return null;
   }
 
-  return await Edital.findByIdAndUpdate(id, dadosAtualizados, { new: true, runValidators: true });
+  if (!edital.sugeridoPor || edital.sugeridoPor.toString() !== userId.toString()) {
+    throw createHttpError('Você não tem permissão para editar este edital.', 403);
+  }
+
+  const camposPermitidos = sanitizeEditalInput(dadosAtualizados);
+
+  if (camposPermitidos.periodoInscricao) {
+    const inicio = camposPermitidos.periodoInscricao.inicio ?? edital.periodoInscricao?.inicio;
+    const fim = camposPermitidos.periodoInscricao.fim ?? edital.periodoInscricao?.fim;
+    camposPermitidos.periodoInscricao = validarPeriodoInscricao(inicio, fim);
+  }
+
+  return await Edital.findByIdAndUpdate(id, { $set: camposPermitidos }, { new: true, runValidators: true });
 }
 
-// Remover edital
-async function removerEditalService(id) {
-  return await Edital.findByIdAndDelete(id);
+async function removerEditalService(id, userId) {
+  const edital = await Edital.findById(id);
+  if (!edital) {
+    return null;
+  }
+
+  if (!edital.sugeridoPor || edital.sugeridoPor.toString() !== userId.toString()) {
+    throw createHttpError('Você não tem permissão para remover este edital.', 403);
+  }
+
+  const editalRemovido = await Edital.findByIdAndDelete(id);
+  if (editalRemovido) {
+    await limparReferenciasEditalEmUsuarios(id);
+  }
+  return editalRemovido;
 }
 
 async function listarDestaquesService(limit = 6) {
@@ -150,20 +229,25 @@ async function listarDestaquesService(limit = 6) {
     const editaisDestaque = await Edital.aggregate([
       {
         $project: {
-          nome: 1, categoria: 1, organizacao: 1, periodoInscricao: 1, descricao: 1,
-          anexos: 1, imagem: 1, validado: 1, link: 1,
-          sugeridoPor: 1, validadoPor: 1, denunciadoPor: 1, favoritadoPor: 1,
+          nome: 1,
+          categoria: 1,
+          organizacao: 1,
+          periodoInscricao: 1,
+          descricao: 1,
+          anexos: 1,
+          imagem: 1,
+          validado: 1,
+          link: 1,
           createdAt: 1,
-          favoritosCount: { $size: "$favoritadoPor" }
-        }
+          favoritosCount: { $size: { $ifNull: ['$favoritadoPor', []] } },
+        },
       },
       {
-        $sort: { favoritosCount: -1, createdAt: -1 }
+        $sort: { favoritosCount: -1, createdAt: -1 },
       },
       {
-        $limit: limit
-      }
-      // Se houver $lookup, $unwind, $project para populamento, mantenha-os aqui
+        $limit: limit,
+      },
     ]);
 
     return editaisDestaque;
@@ -175,48 +259,58 @@ async function listarDestaquesService(limit = 6) {
 
 async function denunciarEditalService(editalId, userId) {
   try {
-      const edital = await Edital.findById(editalId);
+    const edital = await Edital.findById(editalId);
 
-      if (!edital) {
-          logger.warn(`Edital com ID ${editalId} não encontrado para denúncia.`);
-          const error = new Error('Edital não encontrado');
-          error.status = 404;
-          throw error;
-      }
+    if (!edital) {
+      logger.warn(`Edital com ID ${editalId} não encontrado para denúncia.`);
+      throw createHttpError('Edital não encontrado', 404);
+    }
 
-      // Garante que denunciadoPor é um array
-      if (!edital.denunciadoPor) {
-          edital.denunciadoPor = [];
-      }
+    const userIdStr = userId.toString();
 
-      // Verifica se o usuário já denunciou este edital
-      const jaDenunciado = edital.denunciadoPor.some(reporterId => reporterId.toString() === userId.toString());
+    if (edital.sugeridoPor?.toString() === userIdStr) {
+      throw createHttpError('Você não pode denunciar o edital que sugeriu', 400);
+    }
 
-      if (jaDenunciado) {
-          logger.info(`Usuário ${userId} já denunciou o edital ${editalId}. Nenhuma ação tomada.`);
-          const error = new Error('Você já denunciou este edital.');
-          error.status = 409; // Conflict
-          throw error;
-      }
+    if (edital.validadoPor?.some((validatorId) => validatorId.toString() === userIdStr)) {
+      throw createHttpError('Você não pode denunciar um edital que já validou.', 400);
+    }
 
-      // Adiciona o ID do usuário à lista de denunciantes
-      edital.denunciadoPor.push(userId);
-      await edital.save();
+    const jaDenunciado = edital.denunciadoPor?.some((reporterId) => reporterId.toString() === userIdStr);
+    if (jaDenunciado) {
+      logger.info(`Usuário ${userId} já denunciou o edital ${editalId}. Nenhuma ação tomada.`);
+      throw createHttpError('Você já denunciou este edital.', 409);
+    }
 
-      logger.info(`Edital ${editalId} denunciado por ${userId}. Total de denúncias: ${edital.denunciadoPor.length}`);
+    const atualizado = await Edital.findByIdAndUpdate(
+      editalId,
+      { $addToSet: { denunciadoPor: userId } },
+      { new: true }
+    );
 
-      // Verifica se o número de denúncias atingiu o limite para exclusão
-      if (edital.denunciadoPor.length >= REPORT_THRESHOLD) {
-          await Edital.deleteOne({ _id: editalId }); // Exclui o edital
-          logger.info(`Edital ${editalId} excluído automaticamente após atingir ${REPORT_THRESHOLD} denúncias.`);
-          return { mensagem: `Edital denunciado e excluído automaticamente por atingir ${REPORT_THRESHOLD} denúncias.`, editalDeletado: true };
-      }
+    const totalDenuncias = atualizado.denunciadoPor.length;
+    const threshold = getReportThreshold();
 
-      return { mensagem: 'Edital denunciado com sucesso.', editalDeletado: false, totalDenuncias: edital.denunciadoPor.length };
+    logger.info(`Edital ${editalId} denunciado por ${userId}. Total de denúncias: ${totalDenuncias}`);
 
+    if (totalDenuncias >= threshold) {
+      await Edital.deleteOne({ _id: editalId });
+      await limparReferenciasEditalEmUsuarios(editalId);
+      logger.info(`Edital ${editalId} excluído automaticamente após atingir ${threshold} denúncias.`);
+      return {
+        mensagem: `Edital denunciado e excluído automaticamente por atingir ${threshold} denúncias.`,
+        editalDeletado: true,
+      };
+    }
+
+    return {
+      mensagem: 'Edital denunciado com sucesso.',
+      editalDeletado: false,
+      totalDenuncias,
+    };
   } catch (error) {
-      logger.error(`Erro no serviço ao denunciar edital ${editalId} pelo usuário ${userId}:`, error.message, error);
-      throw error;
+    logger.error(`Erro no serviço ao denunciar edital ${editalId} pelo usuário ${userId}:`, error.message, error);
+    throw error;
   }
 }
 
@@ -228,5 +322,5 @@ module.exports = {
   atualizarEditalService,
   removerEditalService,
   listarDestaquesService,
-  denunciarEditalService
+  denunciarEditalService,
 };
