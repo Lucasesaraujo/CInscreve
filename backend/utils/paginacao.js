@@ -1,11 +1,14 @@
 function configurarPaginacaoOrdenacao(query) {
   const { page = 1, limit = 6, sortBy, order } = query;
 
-  const parsedPage = Math.max(1, parseInt(page));
-  const parsedLimit = Math.max(1, parseInt(limit));
+  const rawPage = Number.parseInt(page, 10);
+  const rawLimit = Number.parseInt(limit, 10);
+
+  const parsedPage = Number.isNaN(rawPage) ? 1 : Math.max(1, rawPage);
+  const parsedLimit = Number.isNaN(rawLimit) ? 6 : Math.min(Math.max(1, rawLimit), 100);
   const skip = (parsedPage - 1) * parsedLimit;
 
-  const camposPermitidos = ['nome', 'organizacao', 'ODS', 'validado', 'periodoInscricao.inicio'];
+  const camposPermitidos = ['nome', 'organizacao', 'categoria', 'validado', 'periodoInscricao.inicio', 'createdAt'];
   const ordenacao = {};
 
   if (sortBy && camposPermitidos.includes(sortBy)) {
