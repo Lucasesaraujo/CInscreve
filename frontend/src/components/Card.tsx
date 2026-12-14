@@ -1,0 +1,106 @@
+import React from 'react';
+import Botao from './Botao';
+import Tipografia from './Tipografia';
+import { Heart } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { resolveAssetUrl } from '../services/apiConfig';
+import type { CardProps } from '../types/models';
+
+export default function Card({
+  variante = 'simples',
+  titulo = 'Nome do edital',
+  instituicao = 'Nome instituição',
+  descricao = 'Descrição padrão do edital.',
+  imagem,
+  area = 'label',
+  favoritoInicial = false,
+  onToggleFavorito,
+  _id,
+}: CardProps) {
+  const base = 'bg-white rounded-xl shadow border flex flex-col justify-between';
+
+  const estilos = {
+    simples: 'w-[300px] h-[300px] p-4 items-center text-center border-zinc-200',
+    detalhado: 'w-[340px] sm:w-[360px] h-[320px] border-zinc-200 p-6',
+  };
+
+  const favorito = favoritoInicial;
+  const navigate = useNavigate();
+
+  if (variante === 'detalhado') {
+    return (
+      <div
+        className={`${base} ${estilos.detalhado} transition-transform duration-300 ease-in-out hover:-translate-y-2 hover:shadow-lg`}
+      >
+        <div>
+          <Tipografia tipo="subtitulo" className="mb-2 line-clamp-2">
+            {titulo}
+          </Tipografia>
+
+          <hr className="mb-4" />
+
+          <Tipografia tipo="texto" className="text-zinc-700 text-sm line-clamp-5">
+            {descricao}
+          </Tipografia>
+        </div>
+
+        <div onClick={() => navigate(`/editais/${_id}`)} className="flex items-center justify-between mt-4">
+          <Botao className="cursor-pointer" variante="card-detalhado">
+            Conhecer
+          </Botao>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorito?.();
+            }}
+            aria-label="Favoritar"
+            className="cursor-pointer p-2"
+          >
+            <Heart
+              className={`w-5 h-5 ${favorito ? 'text-red-500' : 'text-zinc-700 hover:text-red-500'}`}
+              fill={favorito ? 'currentColor' : 'none'}
+            />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const imagemResolvida = resolveAssetUrl(imagem, 'https://via.placeholder.com/300x200');
+
+  return (
+    <div
+      onClick={() => navigate(`/editais/${_id}`)}
+      className={`${base} ${estilos.simples} transition-transform duration-300 ease-in-out hover:-translate-y-2 hover:shadow-lg cursor-pointer`}
+    >
+      <div className="w-full">
+        <div className="mb-3">
+          <img
+            src={imagemResolvida}
+            alt={titulo}
+            className="w-full h-36 object-cover rounded-md"
+          />
+        </div>
+
+        <Tipografia tipo="texto" className="font-bold text-gray-900 mb-1 line-clamp-2">
+          {titulo}
+        </Tipografia>
+
+        <Tipografia tipo="legenda" className="mb-4 text-gray-700 !text-xs line-clamp-1">
+          {instituicao}
+        </Tipografia>
+      </div>
+
+      <div className="flex flex-row items-center justify-center gap-2">
+        <Tipografia tipo="legenda" className="text-gray-700">
+          Área de atuação:
+        </Tipografia>
+        <Botao variante="card-simples" className="text-xs px-6 py-2 whitespace-nowrap">
+          {area}
+        </Botao>
+      </div>
+    </div>
+  );
+}
