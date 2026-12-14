@@ -1,20 +1,15 @@
-# Usa uma imagem Node.js oficial como base
-FROM node:18-alpine
+FROM node:22-alpine
 
-# Define o diretório de trabalho dentro do contêiner
 WORKDIR /app
 
-# Copia apenas os arquivos de dependência para aproveitar cache de build
 COPY package*.json ./
+RUN npm ci --omit=dev
 
-# Instala as dependências
-RUN npm install
-
-# Copia o restante do código-fonte
 COPY . .
+RUN mkdir -p logs && chown -R node:node /app
 
-# Expõe a porta do backend (ajuste se for diferente)
+USER node
+
 EXPOSE 3002
 
-# Comando para iniciar a aplicação
 CMD ["npm", "start"]

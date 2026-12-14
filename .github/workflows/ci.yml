@@ -1,65 +1,76 @@
-# .github/workflows/ci.yml
 name: CI Pipeline for Cinscreve
 
 on:
   push:
     branches:
       - main
+      - dev
+  pull_request:
+    branches:
+      - main
+      - dev
 
 jobs:
-  ci:
-    name: Continuous Integration
+  backend:
+    name: Backend Tests
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # --- Etapas para o Backend ---
-      - name: Setup Node.js (Backend)
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: 'backend/package-lock.json'
 
       - name: Install Backend Dependencies
-        run: cd backend && npm install
-
-      - name: Iniciar servidor backend
-        run: |
-          # Inicia o servidor em segundo plano e redireciona a saída para um arquivo de log
-          npm start &
-          # Espera um tempo para garantir que o servidor está totalmente operacional
-          # Ajuste este tempo se necessário
-          sleep 10
         working-directory: ./backend
-        env:
-          MONGO_URI: ${{ secrets.MONGO_URI }}
+        run: npm ci
 
-      # --- Etapas para o Frontend ---
-      - name: Setup Node.js (Frontend)
+      - name: Run Backend Tests
+        working-directory: ./backend
+        run: npm test
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-test-jwt-secret
+          JWT_REFRESH_SECRET: ci-test-refresh-secret
+
+  frontend:
+    name: Frontend Lint, Tests & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: 'frontend/package-lock.json'
 
       - name: Install Frontend Dependencies
-        run: cd frontend && npm install
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Lint Frontend
+        working-directory: ./frontend
+        run: npm run lint
+
+      - name: Run Frontend Tests
+        working-directory: ./frontend
+        run: npx vitest run
 
       - name: Build Frontend
-        run: cd frontend && npm run build
+        working-directory: ./frontend
+        run: npm run build
 
       - name: Archive Frontend Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: frontend-build
           path: frontend/dist
-
-      - name: Parar servidor backend
-        # Certifica-se de que o servidor é parado, mesmo se os testes falharem
-        if: always()
-        run: |
-          echo "Parando o servidor backend..."
-          kill $(lsof -t -i:3002) || true
