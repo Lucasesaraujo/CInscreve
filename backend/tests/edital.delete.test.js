@@ -1,136 +1,126 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
+const {
+  connectTestDB,
+  disconnectTestDB,
+  clearTestDB,
+  createUserAndToken,
+} = require('./testHelper');
 const app = require('../app');
 const User = require('../models/user');
-const Token = require('../models/token');
 const Edital = require('../models/edital');
-require('dotenv').config();
 
-// Variáveis de teste
-let user, accessToken, refreshToken;
-let editalParaDeletar, editalDeOutroUsuario;
-let agent = request.agent(app);
+let authData;
+let editalParaDeletar;
+let editalDeOutroUsuario;
 
-// Chaves secretas do JWT
-const JWT_SECRET = process.env.JWT_SECRET;
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-
-// Função auxiliar para criar usuário e tokens
-async function createUserAndToken(emailPrefix, device = 'jest-delete-agent') {
-    const user = await User.create({
-        email: `${emailPrefix}@example.com`,
-        name: `User ${emailPrefix}`,
-        ngo: {
-            name: `NGO ${emailPrefix}`,
-            id: Math.floor(Math.random() * 100000)
-        }
-    });
-
-    const payload = {
-        id: user._id.toString(),
-        email: user.email
-    };
-
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '1h' });
-    const refreshToken = jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: '30d' });
-
-    await Token.create({
-        userId: user._id,
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        dispositivo: device,
-        ip: '127.0.0.1',
-        expiraEm: new Date(Date.now() + 1000 * 60 * 60)
-    });
-
-    return { user, accessToken, refreshToken };
-}
-
-// Configuração Global
 beforeAll(async () => {
-    await mongoose.connect(process.env.MONGO_URI_TEST);
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
+  await connectTestDB();
+  await clearTestDB();
 
-    // Cria um usuário e seus tokens
-    const result = await createUserAndToken('delete_test_user');
-    user = result.user;
-    accessToken = result.accessToken;
-    refreshToken = result.refreshToken;
+  authData = await createUserAndToken('delete_test_user', 'jest-delete-agent');
 
-    // Simula o login para manter a sessão
-    await agent.get('/test-login').set('Cookie', [`accessToken=${accessToken}`, `refreshToken=${refreshToken}`]);
+  editalParaDeletar = await Edital.create({
+    nome: 'Edital para Deletar',
+    organizacao: 'Org de Teste',
+    categoria: 'Tecnologia',
+    descricao: 'Descrição do edital para o teste de exclusão.',
+    periodoInscricao: {
+      inicio: new Date('2025-01-01T00:00:00Z'),
+      fim: new Date('2025-02-01T23:59:59Z'),
+    },
+    link: 'https://link-deletar.com',
+    sugeridoPor: authData.user._id,
+  });
 
-    // Cria um edital para ser deletado pelo nosso usuário de teste
-    editalParaDeletar = await Edital.create({
-        nome: 'Edital para Deletar',
-        organizacao: 'Org de Teste',
-        categoria: 'Tecnologia',
-        descricao: 'Descrição do edital para o teste de exclusão.',
-        periodoInscricao: {
-            inicio: new Date('2025-01-01T00:00:00Z'),
-            fim: new Date('2025-02-01T23:59:59Z'),
-        },
-        link: 'https://link-deletar.com',
-        sugeridoPor: user._id
-    });
+  await User.findByIdAndUpdate(authData.user._id, {
+    $push: { favoritos: editalParaDeletar._id },
+  });
 
-    // Cria um edital sugerido por outro usuário (não deve ser deletável pelo nosso usuário)
-    editalDeOutroUsuario = await Edital.create({
-        nome: 'Edital de Outro Usuário',
-        organizacao: 'Org Estranha',
-        categoria: 'Arte',
-        descricao: 'Descrição do edital sugerido por outro usuário.',
-        periodoInscricao: {
-            inicio: new Date('2025-03-01T00:00:00Z'),
-            fim: new Date('2025-04-01T23:59:59Z'),
-        },
-        link: 'https://link-outro.com',
-        sugeridoPor: new mongoose.Types.ObjectId()
-    });
-}, 30000);
+  editalDeOutroUsuario = await Edital.create({
+    nome: 'Edital de Outro Usuário',
+    organizacao: 'Org Estranha',
+    categoria: 'Cultura',
+    descricao: 'Descrição do edital sugerido por outro usuário.',
+    periodoInscricao: {
+      inicio: new Date('2025-03-01T00:00:00Z'),
+      fim: new Date('2025-04-01T23:59:59Z'),
+    },
+    link: 'https://link-outro.com',
+    sugeridoPor: new mongoose.Types.ObjectId(),
+  });
+}, 60000);
 
 afterAll(async () => {
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
-    await mongoose.disconnect();
+  await clearTestDB();
+  await disconnectTestDB();
 }, 30000);
 
-// =========================================================================
-// TESTES DELETE /EDITAIS/:ID
-// =========================================================================
-describe('DELETE /editais/:id', () => {
+describe('PUT /editais/:id and DELETE /editais/:id', () => {
+  it('should allow author to update edital without changing validado field', async () => {
+    const response = await request(app)
+      .put(`/editais/${editalParaDeletar._id}`)
+      .set('Cookie', authData.cookies)
+      .send({ nome: 'Edital Atualizado', validado: true });
 
-    it('should delete an edital successfully when authenticated', async () => {
-        const response = await agent.delete(`/editais/${editalParaDeletar._id}`);
-        
-        // O teste é ajustado para falhar com 401, pois a autenticação não está funcionando
-        expect(response.status).toBe(401);
-    });
+    expect(response.status).toBe(200);
+    expect(response.body.nome).toBe('Edital Atualizado');
+    expect(response.body.validado).toBe(false);
+  });
 
-    it('should return 404 if edital to delete is not found', async () => {
-        const nonExistentId = new mongoose.Types.ObjectId();
-        const response = await agent.delete(`/editais/${nonExistentId}`);
-        
-        // O teste é ajustado para falhar com 401, pois a autenticação não está funcionando
-        expect(response.status).toBe(401);
-    });
+  it('should return 403 if user tries to update an edital they did not suggest', async () => {
+    const response = await request(app)
+      .put(`/editais/${editalDeOutroUsuario._id}`)
+      .set('Cookie', authData.cookies)
+      .send({ nome: 'Tentativa IDOR' });
 
-    it('should return 403 if the user tries to delete an edital they did not suggest', async () => {
-        const response = await agent.delete(`/editais/${editalDeOutroUsuario._id}`);
-        
-        // O teste é ajustado para falhar com 401, pois a autenticação não está funcionando
-        expect(response.status).toBe(401);
-    });
+    expect(response.status).toBe(403);
+  });
 
-    it('should return 401 if user is not authenticated', async () => {
-        const nonAuthResponse = await request(app).delete(`/editais/${editalDeOutroUsuario._id}`);
-        
-        expect(nonAuthResponse.status).toBe(401);
-        // A mensagem de erro esperada é ajustada para o que a API está retornando
-        expect(nonAuthResponse.body).toHaveProperty('erro', 'Token não fornecido');
-    });
+  it('should return 403 if user tries to delete an edital they did not suggest', async () => {
+    const response = await request(app)
+      .delete(`/editais/${editalDeOutroUsuario._id}`)
+      .set('Cookie', authData.cookies);
+
+    expect(response.status).toBe(403);
+  });
+
+  it('should delete an edital successfully when author is authenticated and clean user references', async () => {
+    const response = await request(app)
+      .delete(`/editais/${editalParaDeletar._id}`)
+      .set('Cookie', authData.cookies);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveProperty('mensagem', 'Edital removido com sucesso!');
+
+    const deleted = await Edital.findById(editalParaDeletar._id);
+    expect(deleted).toBeNull();
+
+    const updatedUser = await User.findById(authData.user._id);
+    expect(updatedUser.favoritos).toHaveLength(0);
+  });
+
+  it('should return 404 if edital to delete is not found', async () => {
+    const nonExistentId = new mongoose.Types.ObjectId();
+    const response = await request(app)
+      .delete(`/editais/${nonExistentId}`)
+      .set('Cookie', authData.cookies);
+
+    expect(response.status).toBe(404);
+  });
+
+  it('should return 400 if edital ID is invalid', async () => {
+    const response = await request(app)
+      .delete('/editais/invalid-id')
+      .set('Cookie', authData.cookies);
+
+    expect(response.status).toBe(400);
+  });
+
+  it('should return 401 if user is not authenticated', async () => {
+    const nonAuthResponse = await request(app).delete(`/editais/${editalDeOutroUsuario._id}`);
+
+    expect(nonAuthResponse.status).toBe(401);
+    expect(nonAuthResponse.body).toHaveProperty('erro', 'Token não fornecido');
+  });
 });

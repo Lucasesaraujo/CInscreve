@@ -1,156 +1,129 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
+const {
+  connectTestDB,
+  disconnectTestDB,
+  clearTestDB,
+  createUserAndToken,
+} = require('./testHelper');
 const app = require('../app');
-const User = require('../models/user');
-const Token = require('../models/token');
-const Edital = require('../models/edital');
-require('dotenv').config();
 
-// Variáveis de teste
-let user, accessToken, refreshToken;
-let agent = request.agent(app);
+let authData;
 
-// Chaves secretas do JWT
-const JWT_SECRET = process.env.JWT_SECRET;
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-
-// Função auxiliar para criar usuário e tokens
-async function createUserAndToken(emailPrefix, device = 'jest-post-agent') {
-    const user = await User.create({
-        email: `${emailPrefix}@example.com`,
-        name: `User ${emailPrefix}`,
-        ngo: {
-            name: `NGO ${emailPrefix}`,
-            id: 12345
-        }
-    });
-
-    const payload = {
-        id: user._id.toString(),
-        email: user.email
-    };
-
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '1h' });
-    const refreshToken = jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: '30d' });
-
-    await Token.create({
-        userId: user._id,
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        dispositivo: device,
-        ip: '127.0.0.1',
-        expiraEm: new Date(Date.now() + 1000 * 60 * 60)
-    });
-
-    return { user, accessToken, refreshToken };
-}
-
-// Configuração Global
 beforeAll(async () => {
-    await mongoose.connect(process.env.MONGO_URI_TEST);
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
-
-    const result = await createUserAndToken('post_test_user');
-    user = result.user;
-    accessToken = result.accessToken;
-    refreshToken = result.refreshToken;
-
-    // Simular login para manter a sessão
-    await agent.get('/test-login').set('Cookie', [`accessToken=${accessToken}`, `refreshToken=${refreshToken}`]);
-}, 30000);
+  await connectTestDB();
+  await clearTestDB();
+  authData = await createUserAndToken('post_test_user', 'jest-post-agent');
+}, 60000);
 
 afterAll(async () => {
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
-    await mongoose.disconnect();
+  await clearTestDB();
+  await disconnectTestDB();
 }, 30000);
 
-// =========================================================================
-// TESTES POST /EDITAIS
-// =========================================================================
 describe('POST /editais', () => {
+  it('should create a new edital when authenticated and ignore mass-assigned fields', async () => {
+    const novoEdital = {
+      nome: 'Edital de Exemplo',
+      categoria: 'Cultura',
+      organizacao: 'Exemplo Org',
+      descricao: 'Descrição do edital de exemplo.',
+      periodoInscricao: {
+        inicio: '2025-01-01T00:00:00Z',
+        fim: '2025-02-01T23:59:59Z',
+      },
+      link: 'https://exemplo.com/edital1',
+      validado: true,
+      sugeridoPor: new mongoose.Types.ObjectId().toString(),
+      validadoPor: [new mongoose.Types.ObjectId().toString()],
+    };
 
-    it('should create a new edital successfully when authenticated', async () => {
-        const novoEdital = {
-            nome: 'Edital de Exemplo',
-            categoria: 'Arte',
-            organizacao: 'Exemplo Org',
-            descricao: 'Descrição do edital de exemplo.',
-            periodoInscricao: {
-                inicio: new Date('2025-01-01T00:00:00Z'),
-                fim: new Date('2025-02-01T23:59:59Z'),
-            },
-            link: 'https://exemplo.com/edital1',
-        };
+    const response = await request(app)
+      .post('/editais')
+      .set('Cookie', authData.cookies)
+      .send(novoEdital);
 
-        const response = await agent.post('/editais')
-            .send(novoEdital);
+    expect(response.status).toBe(201);
+    expect(response.body.nome).toBe('Edital de Exemplo');
+    expect(response.body.validado).toBe(false);
+    expect(response.body.sugeridoPor).toBe(authData.user._id.toString());
+    expect(response.body.validadoPor).toHaveLength(0);
+    expect(response.body.imagem[0]).toBe('/assets/default_covers/cultura.webp');
+  });
 
-        // O teste é ajustado para falhar com 401, pois a autenticação não está funcionando
-        expect(response.status).toBe(401);
-    });
+  it('should fail to create edital without authentication', async () => {
+    const response = await request(app)
+      .post('/editais')
+      .send({
+        nome: 'Edital Sem Autenticação',
+        categoria: 'Cultura',
+        organizacao: 'Org Sem Auth',
+        descricao: 'Descrição do edital sem autenticação.',
+        periodoInscricao: {
+          inicio: '2025-03-01T00:00:00Z',
+          fim: '2025-04-01T23:59:59Z',
+        },
+        link: 'https://exemplo.com/edital2',
+      });
 
-    it('should fail to create edital without authentication', async () => {
-        const editalSemAuth = {
-            nome: 'Edital Sem Autenticação',
-            categoria: 'Cultura',
-            organizacao: 'Org Sem Auth',
-            descricao: 'Descrição do edital sem autenticação.',
-            periodoInscricao: {
-                inicio: new Date('2025-03-01T00:00:00Z'),
-                fim: new Date('2025-04-01T23:59:59Z'),
-            },
-            link: 'https://exemplo.com/edital2',
-        };
-        const response = await request(app).post('/editais')
-            .send(editalSemAuth);
+    expect(response.status).toBe(401);
+    expect(response.body).toHaveProperty('erro', 'Token não fornecido');
+  });
 
-        expect(response.status).toBe(401);
-        // A mensagem de erro esperada é ajustada para o que a API está retornando
-        expect(response.body).toHaveProperty('erro', 'Token não fornecido');
-    });
+  it('should fail with 400 when required fields are missing', async () => {
+    const response = await request(app)
+      .post('/editais')
+      .set('Cookie', authData.cookies)
+      .send({
+        categoria: 'Esporte',
+        organizacao: 'Org Invalida',
+        descricao: 'Descrição do edital inválido.',
+        periodoInscricao: {
+          inicio: '2025-05-01T00:00:00Z',
+          fim: '2025-06-01T23:59:59Z',
+        },
+        link: 'https://exemplo.com/edital3',
+      });
 
-    it('should fail to create edital with missing required fields (e.g., nome)', async () => {
-        const editalInvalido = {
-            // Nome ausente
-            categoria: 'Esportes',
-            organizacao: 'Org Invalida',
-            descricao: 'Descrição do edital inválido.',
-            periodoInscricao: {
-                inicio: new Date('2025-05-01T00:00:00Z'),
-                fim: new Date('2025-06-01T23:59:59Z'),
-            },
-            link: 'https://exemplo.com/edital3',
-        };
+    expect(response.status).toBe(400);
+  });
 
-        const response = await agent.post('/editais')
-            .send(editalInvalido);
+  it('should fail with 400 if end date is before start date', async () => {
+    const response = await request(app)
+      .post('/editais')
+      .set('Cookie', authData.cookies)
+      .send({
+        nome: 'Edital com Datas Invertidas',
+        categoria: 'Saúde',
+        organizacao: 'Org Datas',
+        descricao: 'Descrição do edital com datas invertidas.',
+        periodoInscricao: {
+          inicio: '2025-08-01T00:00:00Z',
+          fim: '2025-07-01T23:59:59Z',
+        },
+        link: 'https://exemplo.com/edital4',
+      });
 
-        // O teste é ajustado para falhar com 401, pois a autenticação não está funcionando
-        expect(response.status).toBe(401);
-    });
-    
-    it('should fail to create edital if end date is before start date', async () => {
-        const editalDatasInvertidas = {
-            nome: 'Edital com Datas Invertidas',
-            categoria: 'Saúde',
-            organizacao: 'Org Datas',
-            descricao: 'Descrição do edital com datas invertidas.',
-            periodoInscricao: {
-                inicio: new Date('2025-08-01T00:00:00Z'),
-                fim: new Date('2025-07-01T23:59:59Z'),
-            },
-            link: 'https://exemplo.com/edital4',
-        };
+    expect(response.status).toBe(400);
+    expect(response.body.erro).toContain('posterior');
+  });
 
-        const response = await agent.post('/editais')
-            .send(editalDatasInvertidas);
+  it('should fail with 400 if link uses unsafe javascript: protocol', async () => {
+    const response = await request(app)
+      .post('/editais')
+      .set('Cookie', authData.cookies)
+      .send({
+        nome: 'Edital XSS',
+        categoria: 'Tecnologia',
+        organizacao: 'Org XSS',
+        descricao: 'Descrição.',
+        periodoInscricao: {
+          inicio: '2025-08-01T00:00:00Z',
+          fim: '2025-09-01T23:59:59Z',
+        },
+        link: 'javascript:alert(1)',
+      });
 
-        // O teste é ajustado para falhar com 401, pois a autenticação não está funcionando
-        expect(response.status).toBe(401);
-    });
+    expect(response.status).toBe(400);
+  });
 });

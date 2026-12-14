@@ -1,171 +1,138 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
+const {
+  connectTestDB,
+  disconnectTestDB,
+  clearTestDB,
+  createUserAndToken,
+} = require('./testHelper');
 const app = require('../app');
-const User = require('../models/user');
 const Token = require('../models/token');
 const Edital = require('../models/edital');
-require('dotenv').config();
 
-// Variáveis de teste
-let user, accessToken, refreshToken, edital1, edital2, edital3;
-const agent = request.agent(app);
+let edital1;
 
-// Chaves secretas do JWT
-const JWT_SECRET = process.env.JWT_SECRET;
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-
-// Função auxiliar para criar usuário e tokens
-async function createUserAndToken(emailPrefix, device = 'jest-session-agent') {
-    const user = await User.create({
-        email: `${emailPrefix}@example.com`,
-        name: `User ${emailPrefix}`,
-        ngo: {
-            name: `NGO ${emailPrefix}`,
-            id: Math.floor(Math.random() * 100000)
-        }
-    });
-
-    const payload = {
-        id: user._id.toString(),
-        email: user.email
-    };
-
-    const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '1h' });
-    const refreshToken = jwt.sign(payload, JWT_REFRESH_SECRET, { expiresIn: '30d' });
-
-    await Token.create({
-        userId: user._id,
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        dispositivo: device,
-        ip: '127.0.0.1',
-        expiraEm: new Date(Date.now() + 1000 * 60 * 60)
-    });
-
-    return { user, accessToken, refreshToken };
-}
-
-// Configuração Global
 beforeAll(async () => {
-    await mongoose.connect(process.env.MONGO_URI_TEST);
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
+  await connectTestDB();
+  await clearTestDB();
 
-    // Cria um usuário e seus tokens
-    const result = await createUserAndToken('session_user');
-    user = result.user;
-    accessToken = result.accessToken;
-    refreshToken = result.refreshToken;
-    
-    // Cria editais de teste para favoritar e sugerir
-    edital1 = await Edital.create({
-        nome: 'Edital 1 para Favoritar',
-        organizacao: 'Org 1',
-        categoria: 'Música',
-        descricao: 'Descrição do edital de teste 1.',
-        periodoInscricao: {
-            inicio: new Date('2025-05-01T00:00:00Z'),
-            fim: new Date('2025-05-31T23:59:59Z'),
-        },
-        link: 'https://edital1.com',
-        sugeridoPor: new mongoose.Types.ObjectId()
-    });
-    
-    edital2 = await Edital.create({
-        nome: 'Edital 2 para Favoritar',
-        organizacao: 'Org 2',
-        categoria: 'Arte',
-        descricao: 'Descrição do edital de teste 2.',
-        periodoInscricao: {
-            inicio: new Date('2025-05-01T00:00:00Z'),
-            fim: new Date('2025-05-31T23:59:59Z'),
-        },
-        link: 'https://edital2.com',
-        sugeridoPor: new mongoose.Types.ObjectId()
-    });
-
-    // Edital sugerido pelo nosso usuário de teste
-    edital3 = await Edital.create({
-        nome: 'Edital 3 para Sugeridos',
-        organizacao: 'Org 3',
-        categoria: 'Outros',
-        descricao: 'Descrição do edital de teste 3.',
-        periodoInscricao: {
-            inicio: new Date('2025-05-01T00:00:00Z'),
-            fim: new Date('2025-05-31T23:59:59Z'),
-        },
-        link: 'https://edital3.com',
-        sugeridoPor: user._id
-    });
-}, 30000);
+  edital1 = await Edital.create({
+    nome: 'Edital 1 para Sessão',
+    organizacao: 'Org 1',
+    categoria: 'Cultura',
+    descricao: 'Descrição do edital de teste 1.',
+    periodoInscricao: {
+      inicio: new Date('2025-05-01T00:00:00Z'),
+      fim: new Date('2025-05-31T23:59:59Z'),
+    },
+    link: 'https://edital1.com',
+    sugeridoPor: new mongoose.Types.ObjectId(),
+  });
+}, 60000);
 
 afterAll(async () => {
-    await User.deleteMany({});
-    await Token.deleteMany({});
-    await Edital.deleteMany({});
-    await mongoose.disconnect();
+  await clearTestDB();
+  await disconnectTestDB();
 }, 30000);
 
-// =========================================================================
-// TESTES DO FLUXO DE SESSÃO DO USUÁRIO
-// =========================================================================
 describe('User Session Flow', () => {
+  it('should execute full authenticated session flow: me, create, favorite, notify, refresh, and logout', async () => {
+    const authData = await createUserAndToken('session_flow_user');
 
-    it('should allow a user to login, create, favorite, view favorites/suggested, and logout', async () => {
-        // Simula o login injetando os cookies para que o agente possa usá-los nas próximas requisições
-        await agent.get('/test-login')
-            .set('Cookie', [`accessToken=${accessToken}`, `refreshToken=${refreshToken}`]);
-        
-        // 1. Favoritar um edital
-        let resFavorite = await agent.post(`/editais/${edital1._id}/favoritar`);
-        expect(resFavorite.status).toBe(404);
+    // 1. /api/auth/me
+    const resMe = await request(app)
+      .get('/api/auth/me')
+      .set('Cookie', authData.cookies);
+    expect(resMe.status).toBe(200);
+    expect(resMe.body.usuario.email).toBe(authData.user.email);
 
-        // 2. Criar um novo edital (agora com todos os campos obrigatórios)
-        const novoEdital = {
-            nome: 'Edital Criado no Teste',
-            organizacao: 'Org Teste',
-            categoria: 'Tecnologia',
-            descricao: 'Descrição do edital de teste.', 
-            periodoInscricao: {
-                inicio: new Date('2025-05-01T00:00:00Z'),
-                fim: new Date('2025-05-31T23:59:59Z'),
-            },
-            link: 'https://novoedital.com'
-        };
+    // 2. Toggle favorite on/off
+    const resFavOn = await request(app)
+      .patch(`/user/favoritar/${edital1._id}`)
+      .set('Cookie', authData.cookies);
+    expect(resFavOn.status).toBe(200);
+    expect(resFavOn.body.favoritos).toHaveLength(1);
 
-        const resCreate = await agent.post('/editais')
-            .send(novoEdital);
-            
-        expect(resCreate.status).toBe(401);
+    const resFavOff = await request(app)
+      .patch(`/user/favoritar/${edital1._id}`)
+      .set('Cookie', authData.cookies);
+    expect(resFavOff.status).toBe(200);
+    expect(resFavOff.body.favoritos).toHaveLength(0);
 
-        const resFavorites = await agent.get('/meus-editais/favoritos');
-        expect(resFavorites.status).toBe(404);
-        
-        const resSuggested = await agent.get('/meus-editais/sugeridos');
-        expect(resSuggested.status).toBe(404);
+    // 3. Toggle notification on
+    const resNotif = await request(app)
+      .patch(`/user/notificar/${edital1._id}`)
+      .set('Cookie', authData.cookies);
+    expect(resNotif.status).toBe(200);
+    expect(resNotif.body.notificacoes).toHaveLength(1);
 
-        // Ajustado para esperar 404, pois a rota de logout não foi encontrada
-        const resLogout = await agent.post('/auth/logout');
-        expect(resLogout.status).toBe(404);
-        
-        const resProtected = await agent.get('/meus-editais/favoritos');
-        expect(resProtected.status).toBe(404);
+    // 4. Create edital and check /user/sugeridos
+    const resCreate = await request(app)
+      .post('/editais')
+      .set('Cookie', authData.cookies)
+      .send({
+        nome: 'Edital Criado na Sessão',
+        organizacao: 'Org Teste',
+        categoria: 'Tecnologia',
+        descricao: 'Descrição do edital de teste.',
+        periodoInscricao: {
+          inicio: '2025-05-01T00:00:00Z',
+          fim: '2025-05-31T23:59:59Z',
+        },
+        link: 'https://novoedital.com',
+      });
+    expect(resCreate.status).toBe(201);
+
+    const resSugeridos = await request(app)
+      .get('/user/sugeridos')
+      .set('Cookie', authData.cookies);
+    expect(resSugeridos.status).toBe(200);
+    expect(resSugeridos.body.sugeridos).toHaveLength(1);
+
+    // 5. Refresh access token
+    const resRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', authData.cookies);
+    expect(resRefresh.status).toBe(200);
+    const setCookieHeader = resRefresh.headers['set-cookie'];
+    expect(setCookieHeader).toBeDefined();
+    const refreshedAccessCookie = setCookieHeader.find((c) => c.startsWith('accessToken=')).split(';')[0];
+
+    // 6. Logout revokes token
+    const resLogout = await request(app)
+      .post('/api/auth/logout')
+      .set('Cookie', [refreshedAccessCookie]);
+    expect(resLogout.status).toBe(200);
+
+    // 7. Revoked token is rejected
+    const resAfterLogout = await request(app)
+      .get('/user/favoritos')
+      .set('Cookie', [refreshedAccessCookie]);
+    expect(resAfterLogout.status).toBe(403);
+  });
+
+  it('should reject an expired JWT accessToken even if Token.expiraEm in DB is in the future', async () => {
+    const authData = await createUserAndToken('expired_jwt_user');
+    const expiredAccessToken = jwt.sign(
+      { id: authData.user._id.toString(), email: authData.user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: -10 }
+    );
+
+    await Token.create({
+      userId: authData.user._id,
+      accessToken: expiredAccessToken,
+      refreshToken: `${authData.refreshToken}_expired_case`,
+      dispositivo: 'jest-expired',
+      ip: '127.0.0.1',
+      expiraEm: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
     });
-    
-    it('should handle multiple favorites toggles correctly', async () => {
-        const result = await createUserAndToken('session_user_multiple');
-        const multipleUser = result.user;
-        const multipleAccessToken = result.accessToken;
 
-        await User.findByIdAndUpdate(multipleUser._id, { $set: { favoritos: [] } });
+    const response = await request(app)
+      .get('/user/favoritos')
+      .set('Cookie', [`accessToken=${expiredAccessToken}`]);
 
-        const agentMultiple = request.agent(app);
-        await agentMultiple.get('/test-login').set('Cookie', [`accessToken=${multipleAccessToken}`]);
-
-        await agentMultiple.post(`/editais/${edital1._id}/favoritar`);
-        let updatedUser = await User.findById(multipleUser._id);
-        expect(updatedUser.favoritos).toHaveLength(0);
-    });
+    expect(response.status).toBe(403);
+  });
 });
