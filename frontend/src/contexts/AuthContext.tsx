@@ -1,4 +1,5 @@
 import React, { createContext, useState, useContext, useEffect, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { getUserData } from '../services/apiUser';
 import { logoutUser } from '../services/apiAuth';
 import type { User } from '../types/models';
@@ -16,6 +17,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     let active = true;
@@ -40,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = (dadosUsuario: User) => {
+    queryClient.clear();
     setUsuario(dadosUsuario);
   };
 
@@ -49,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error('Erro no logout:', err);
     } finally {
+      queryClient.clear();
       setUsuario(null);
     }
   };

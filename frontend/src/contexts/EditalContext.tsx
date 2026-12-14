@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
 import { toggleFavoritoEdital } from '../services/apiEditais';
 import type { Edital } from '../types/models';
@@ -14,6 +15,7 @@ const EditalContext = createContext<EditalContextValue | null>(null);
 export function EditalProvider({ children }: { children: ReactNode }) {
   const { usuario } = useAuth();
   const [favoritos, setFavoritos] = useState<string[]>([]);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!usuario) {
@@ -46,6 +48,10 @@ export function EditalProvider({ children }: { children: ReactNode }) {
           : [...prev, editalId]
       );
     }
+
+    void queryClient.invalidateQueries({ queryKey: ['userFavoritos'] });
+    void queryClient.invalidateQueries({ queryKey: ['edital', editalId] });
+
     return data;
   };
 

@@ -1,15 +1,13 @@
 import React, { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Card from './Card';
+import Card, { type ExtendedCardProps } from './Card';
 import SkeletonCard from './SkeletonCard';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
 import Tipografia from './Tipografia';
-import Botao from './Botao';
-import type { CardProps } from '../types/models';
 
 interface CarrosselProps {
   titulo?: string;
-  cards?: CardProps[];
+  cards?: ExtendedCardProps[];
   tipo?: 'validados' | 'nao-validados' | 'destaque' | '';
   loading?: boolean;
 }
@@ -25,13 +23,13 @@ export default function Carrossel({
 
   const scrollEsquerda = () => {
     if (ref.current) {
-      ref.current.scrollBy({ left: -ref.current.clientWidth, behavior: 'smooth' });
+      ref.current.scrollBy({ left: -ref.current.clientWidth * 0.85, behavior: 'smooth' });
     }
   };
 
   const scrollDireita = () => {
     if (ref.current) {
-      ref.current.scrollBy({ left: ref.current.clientWidth, behavior: 'smooth' });
+      ref.current.scrollBy({ left: ref.current.clientWidth * 0.85, behavior: 'smooth' });
     }
   };
 
@@ -44,54 +42,58 @@ export default function Carrossel({
   };
 
   return (
-    <div className="w-full relative py-6 overflow-visible">
-      <div className="flex justify-between items-center mb-6 px-4 sm:px-16">
-        <Tipografia tipo="subtitulo" className="capitalize font-bold">
-          {titulo}
-        </Tipografia>
+    <div className="w-full relative py-4">
+      {(titulo || tipo) && (
+        <div className="flex justify-between items-center mb-5 gap-4">
+          {titulo && (
+            <Tipografia tipo="subtitulo" className="font-bold text-ink">
+              {titulo}
+            </Tipografia>
+          )}
 
-        {tipo && (
-          <Botao
-            variante="azul-medio"
-            className="!w-auto !px-4 !py-2 !text-sm !h-auto translate-y-1.5 cursor-pointer"
-            onClick={verMais}
-          >
-            Ver mais
-          </Botao>
-        )}
-      </div>
+          {tipo && (
+            <button
+              type="button"
+              onClick={verMais}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-900 cursor-pointer transition"
+            >
+              Ver mais <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
 
-      <div className="px-4 sm:px-16 overflow-visible relative">
+      <div className="relative group">
         <button
           type="button"
           onClick={scrollEsquerda}
-          className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 z-20 bg-white shadow-md p-3 rounded-full cursor-pointer"
+          className="hidden md:flex items-center justify-center absolute -left-4 top-1/2 -translate-y-1/2 z-20 bg-white border border-slate-200 text-ink shadow-md hover:bg-slate-50 w-10 h-10 rounded-full cursor-pointer transition"
           aria-label="Anterior"
         >
-          <ChevronLeft className="w-7 h-7" />
+          <ChevronLeft className="w-5 h-5" />
         </button>
 
         <button
           type="button"
           onClick={scrollDireita}
-          className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-20 bg-white shadow-md p-3 rounded-full cursor-pointer"
+          className="hidden md:flex items-center justify-center absolute -right-4 top-1/2 -translate-y-1/2 z-20 bg-white border border-slate-200 text-ink shadow-md hover:bg-slate-50 w-10 h-10 rounded-full cursor-pointer transition"
           aria-label="Próximo"
         >
-          <ChevronRight className="w-7 h-7" />
+          <ChevronRight className="w-5 h-5" />
         </button>
 
         <div
           ref={ref}
-          className="flex gap-8 overflow-x-auto overflow-y-visible scroll-smooth pb-4 no-scrollbar"
+          className="flex gap-6 overflow-x-auto scroll-smooth pb-3 pt-1 no-scrollbar"
         >
           {loading
             ? Array.from({ length: 3 }).map((_, idx) => (
-                <div key={idx} className="flex-shrink-0 mt-6">
+                <div key={idx} className="flex-shrink-0">
                   <SkeletonCard variante={tipo ? 'simples' : 'detalhado'} />
                 </div>
               ))
             : cards.map((card, index) => (
-                <div key={card._id || index} className="flex-shrink-0 mt-6">
+                <div key={card._id || index} className="flex-shrink-0">
                   <Card {...card} />
                 </div>
               ))}

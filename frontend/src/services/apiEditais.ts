@@ -12,50 +12,46 @@ export class ApiError extends Error {
 }
 
 function getEditaisBase(): string {
-  return `${getApiBase()}/editais`;
+  return `${getApiBase()}/api/editais`;
 }
 
 export async function buscarEditais(
   filtros: Record<string, string | boolean | undefined> = {},
   { page = 1, limit = 24 }: { page?: number; limit?: number } = {}
 ): Promise<PaginatedEditais> {
-  try {
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: String(limit),
-    });
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
 
-    Object.entries(filtros).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        params.set(key, String(value));
-      }
-    });
-
-    const res = await fetch(`${getEditaisBase()}?${params.toString()}`, {
-      credentials: 'include',
-    });
-
-    if (!res.ok) {
-      throw new ApiError(`Erro ao buscar editais: ${res.status} ${res.statusText}`, res.status);
+  Object.entries(filtros).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      params.set(key, String(value));
     }
+  });
 
-    const data = (await res.json()) as {
-      editais?: Edital[];
-      total?: number;
-      page?: number;
-      totalPages?: number;
-    };
+  const res = await fetch(`${getEditaisBase()}?${params.toString()}`, {
+    credentials: 'include',
+  });
 
-    return {
-      editais: data.editais || [],
-      total: data.total || 0,
-      paginaAtual: data.page || page,
-      totalPaginas: data.totalPages || 1,
-    };
-  } catch (err) {
-    console.error('Erro ao buscar editais:', err);
-    return { editais: [], total: 0, paginaAtual: 1, totalPaginas: 1 };
+  if (!res.ok) {
+    const errorData = (await res.json().catch(() => ({}))) as { erro?: string };
+    throw new ApiError(errorData.erro || `Erro ao buscar editais: ${res.status}`, res.status);
   }
+
+  const data = (await res.json()) as {
+    editais?: Edital[];
+    total?: number;
+    page?: number;
+    totalPages?: number;
+  };
+
+  return {
+    editais: data.editais || [],
+    total: data.total || 0,
+    paginaAtual: data.page || page,
+    totalPaginas: data.totalPages || 1,
+  };
 }
 
 export async function getEditaisNaoValidados(limit = 24): Promise<PaginatedEditais> {
@@ -67,26 +63,22 @@ export async function getEditaisValidados(limit = 24): Promise<PaginatedEditais>
 }
 
 export async function getEditaisDestaque(limit = 6): Promise<PaginatedEditais> {
-  try {
-    const res = await fetch(`${getEditaisBase()}/destaque?limit=${limit}`, {
-      credentials: 'include',
-    });
+  const res = await fetch(`${getEditaisBase()}/destaque?limit=${limit}`, {
+    credentials: 'include',
+  });
 
-    if (!res.ok) {
-      throw new ApiError(`Erro ao buscar editais em destaque: ${res.status}`, res.status);
-    }
-
-    const data = (await res.json()) as { editais?: Edital[] };
-    return {
-      editais: data.editais || [],
-      total: data.editais?.length || 0,
-      paginaAtual: 1,
-      totalPaginas: 1,
-    };
-  } catch (err) {
-    console.error('Erro ao buscar editais em destaque:', err);
-    return { editais: [], total: 0, paginaAtual: 1, totalPaginas: 1 };
+  if (!res.ok) {
+    const errorData = (await res.json().catch(() => ({}))) as { erro?: string };
+    throw new ApiError(errorData.erro || `Erro ao buscar editais em destaque: ${res.status}`, res.status);
   }
+
+  const data = (await res.json()) as { editais?: Edital[] };
+  return {
+    editais: data.editais || [],
+    total: data.editais?.length || 0,
+    paginaAtual: 1,
+    totalPaginas: 1,
+  };
 }
 
 export async function getEditalById(editalId: string): Promise<EditalDetail> {
@@ -204,10 +196,44 @@ export async function denunciarEdital(editalId: string): Promise<{
   }>;
 }
 
+export async function getEditaisModeracao(): Promise<{ editais: Edital[] }> {
+  const res = await fetch(`${getEditaisBase()}/moderacao`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = (await res.json().catch(() => ({}))) as { erro?: string };
+    throw new ApiError(errorData.erro || `Erro ao buscar fila de moderação: ${res.status}`, res.status);
+  }
+
+  return (await res.json()) as { editais: Edital[] };
+}
+
+export async function moderarEdital(
+  editalId: string,
+  acao: 'aprovar' | 'arquivar'
+): Promise<{ mensagem: string; edital: Edital }> {
+  const res = await fetch(`${getEditaisBase()}/${editalId}/moderar`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ acao }),
+  });
+
+  if (!res.ok) {
+    const errorData = (await res.json().catch(() => ({}))) as { erro?: string };
+    throw new ApiError(errorData.erro || `Erro ao moderar edital: ${res.status}`, res.status);
+  }
+
+  return (await res.json()) as { mensagem: string; edital: Edital };
+}
+
 export async function toggleFavoritoEdital(
   editalId: string
 ): Promise<{ mensagem: string; favoritos: Array<string | Edital> }> {
-  const res = await fetch(`${getApiBase()}/user/favoritar/${editalId}`, {
+  const res = await fetch(`${getApiBase()}/api/user/favoritar/${editalId}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {
@@ -226,7 +252,7 @@ export async function toggleFavoritoEdital(
 export async function toggleNotificacoesEdital(
   editalId: string
 ): Promise<{ mensagem: string; notificacoes: Array<string | Edital> }> {
-  const res = await fetch(`${getApiBase()}/user/notificar/${editalId}`, {
+  const res = await fetch(`${getApiBase()}/api/user/notificar/${editalId}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: {

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
 import Tipografia from './Tipografia';
-import { AlertOctagon } from 'lucide-react';
+import { AlertOctagon, X } from 'lucide-react';
 
 interface AlertaProps {
   mensagem?: string;
@@ -22,13 +23,17 @@ export default function AlertaErro({
   }, [onClose]);
 
   return (
-    <div
+    <motion.div
       role="alert"
-      className={`fixed top-6 right-6 z-50 flex items-center gap-4 px-6 py-4 bg-white border-l-4 border-red-500 shadow-lg rounded-md text-red-700 animate-slide-in ${className}`}
+      initial={{ opacity: 0, x: 24, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 24 }}
+      transition={{ duration: 0.18 }}
+      className={`fixed top-20 right-4 sm:right-6 z-[90] flex items-center gap-3 px-4 py-3.5 bg-white border border-red-200 border-l-4 border-l-danger shadow-xl rounded-xl max-w-sm ${className}`}
     >
-      <AlertOctagon className="w-6 h-6 text-red-600" />
+      <AlertOctagon className="w-5 h-5 text-danger flex-shrink-0" />
 
-      <Tipografia tipo="texto" className="flex-1 text-red-700">
+      <Tipografia tipo="texto" className="flex-1 text-sm font-medium text-ink">
         {mensagem}
       </Tipografia>
 
@@ -36,10 +41,10 @@ export default function AlertaErro({
         type="button"
         onClick={onClose}
         aria-label="Fechar"
-        className="ml-auto text-red-500 text-xl font-bold hover:text-red-700 cursor-pointer"
+        className="ml-auto rounded-lg p-1 text-ink-muted hover:bg-red-50 hover:text-danger cursor-pointer"
       >
-        ×
+        <X className="w-4 h-4" />
       </button>
-    </div>
+    </motion.div>
   );
 }

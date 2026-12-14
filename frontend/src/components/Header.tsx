@@ -1,5 +1,6 @@
-import React, { useEffect, type Dispatch, type SetStateAction } from 'react';
-import { User } from 'lucide-react';
+import React, { useState, type Dispatch, type SetStateAction } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Menu, Plus, ShieldCheck, User, X } from 'lucide-react';
 import Logo from '../assets/logo.webp';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,76 +11,182 @@ interface HeaderProps {
   setMostrarPerfil: Dispatch<SetStateAction<boolean>>;
 }
 
+interface NavItem {
+  id: string;
+  path: string;
+  label: string;
+}
+
 export default function Header({ mostrarPerfil, setMostrarPerfil }: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { usuario, isLoading } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [active, setActive] = React.useState('home');
+  const isAdmin = usuario?.role === 'admin';
 
-  useEffect(() => {
+  const navItems: NavItem[] = [
+    { id: 'home', path: '/', label: 'Início' },
+    { id: 'editais', path: '/editais', label: 'Editais' },
+    { id: 'menu', path: '/meu-perfil', label: 'Minha Área' },
+    ...(isAdmin ? [{ id: 'moderacao', path: '/moderacao', label: 'Moderação' }] : []),
+  ];
+
+  const activeId = (() => {
     const path = location.pathname;
-    if (path === '/editais') setActive('editais');
-    else if (path === '/meu-perfil') setActive('menu');
-    else setActive('home');
-  }, [location.pathname]);
+    if (path.startsWith('/editais')) return 'editais';
+    if (path.startsWith('/meu-perfil')) return 'menu';
+    if (path.startsWith('/moderacao')) return 'moderacao';
+    if (path === '/') return 'home';
+    return '';
+  })();
 
   const handleNavigate = (path: string) => {
-    if (path === '/meu-perfil' && !isLoading && !usuario) {
+    setMobileMenuOpen(false);
+    if ((path === '/meu-perfil' || path === '/sugerir') && !isLoading && !usuario) {
       navigate('/login');
-    } else {
-      navigate(path);
+      return;
     }
+    navigate(path);
   };
 
   return (
-    <header className="w-full bg-white shadow py-2 overflow-visible fixed top-0 z-50">
-      <div
-        onClick={() => handleNavigate('/')}
-        className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center space-x-2 pl-4 sm:pl-6 cursor-pointer"
-      >
-        <img src={Logo} alt="Logo" className="w-10 h-10 sm:w-14 sm:h-14" />
-        <span className="hidden sm:inline text-blue-800 text-base sm:text-lg md:text-xl font-semibold whitespace-nowrap">
-          Cinscreve
-        </span>
-      </div>
-
-      <div className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 flex items-center gap-1">
-        <NotificationBell />
+    <header className="w-full bg-white/95 backdrop-blur-md border-b border-border-subtle fixed top-0 z-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        {/* Identidade da Marca */}
         <button
           type="button"
-          onClick={() => {
-            if (isLoading) return;
-            if (usuario) setMostrarPerfil((prev) => !prev);
-            else navigate('/login');
-          }}
-          className="focus:outline-none cursor-pointer p-2 rounded-full hover:bg-gray-100"
-          aria-label="Perfil"
+          onClick={() => handleNavigate('/')}
+          className="flex items-center gap-2.5 cursor-pointer rounded-xl px-1 py-1 focus-visible:outline-brand-700"
         >
-          <User className={`w-7 h-7 sm:w-8 sm:h-8 ${mostrarPerfil ? 'text-blue-800' : 'text-gray-700'}`} />
+          <img src={Logo} alt="Logo CInscreve" className="w-9 h-9 object-contain" />
+          <span className="font-display text-brand-900 text-lg sm:text-xl font-extrabold tracking-tight whitespace-nowrap">
+            CInscreve
+          </span>
         </button>
+
+        {/* Seletor Central Desktop com Motion */}
+        <nav
+          aria-label="Navegação principal"
+          className="hidden md:flex items-center bg-slate-100 border border-slate-200/80 rounded-full p-1 gap-1"
+        >
+          {navItems.map((item) => {
+            const isActive = activeId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigate(item.path)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative px-4 py-1.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
+                  isActive ? 'text-white' : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="navbar-active-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-brand-900 shadow-xs"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {item.id === 'moderacao' && <ShieldCheck className="w-3.5 h-3.5" />}
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Ações à Direita */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleNavigate('/sugerir')}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white px-3.5 py-2 text-xs font-semibold shadow-xs transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Sugerir edital
+          </button>
+
+          <NotificationBell />
+
+          {usuario ? (
+            <button
+              type="button"
+              onClick={() => setMostrarPerfil((prev) => !prev)}
+              className={`cursor-pointer p-2 rounded-xl border transition ${
+                mostrarPerfil
+                  ? 'bg-brand-50 border-brand-200 text-brand-800'
+                  : 'bg-white border-slate-200 text-ink-secondary hover:bg-slate-50 hover:text-ink'
+              }`}
+              aria-label="Perfil"
+              aria-expanded={mostrarPerfil}
+            >
+              <User className="w-5 h-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => navigate('/login')}
+              className="rounded-xl border border-brand-700 text-brand-700 hover:bg-brand-50 px-3.5 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+            >
+              Entrar
+            </button>
+          )}
+
+          {/* Botão Mobile Menu */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="md:hidden p-2 rounded-xl border border-slate-200 text-ink-secondary hover:bg-slate-50 cursor-pointer"
+            aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
-      <div className="max-w-screen-lg mx-auto flex items-center justify-center relative">
-        <nav className="bg-blue-950 rounded-md px-2 py-1 flex gap-x-1 sm:gap-x-2 text-white">
-          {[
-            { id: 'home', path: '/', label: 'Home' },
-            { id: 'editais', path: '/editais', label: 'Editais' },
-            { id: 'menu', path: '/meu-perfil', label: 'Menu' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleNavigate(item.path)}
-              className="focus:outline-none cursor-pointer pb-1 px-3 sm:px-4 py-0.5 text-sm sm:text-base"
-            >
-              <span className={`block mx-auto border-b-2 ${active === item.id ? 'border-white' : 'border-transparent'}`}>
-                {item.label}
-              </span>
-            </button>
-          ))}
-        </nav>
-      </div>
+      {/* Menu Mobile */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="md:hidden border-t border-slate-200 bg-white overflow-hidden"
+          >
+            <div className="px-4 py-3 space-y-1.5">
+              {navItems.map((item) => {
+                const isActive = activeId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavigate(item.path)}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                      isActive
+                        ? 'bg-brand-900 text-white'
+                        : 'text-ink-secondary hover:bg-slate-100 hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => handleNavigate('/sugerir')}
+                className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold bg-brand-50 text-brand-800 hover:bg-brand-100 cursor-pointer flex items-center gap-2"
+              >
+                <Plus className="w-4 h-4" /> Sugerir edital
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

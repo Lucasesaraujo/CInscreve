@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Bell } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Bell, Calendar, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { getUserAlertas } from '../services/apiUser';
@@ -8,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 export default function NotificationBell() {
   const { isAutenticado } = useAuth();
   const [aberto, setAberto] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   const { data } = useQuery({
@@ -17,65 +19,99 @@ export default function NotificationBell() {
     staleTime: 60 * 1000,
   });
 
+  useEffect(() => {
+    if (!aberto) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setAberto(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAberto(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [aberto]);
+
   if (!isAutenticado) return null;
 
   const alertas = data?.alertas || [];
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setAberto((prev) => !prev)}
-        className="relative focus:outline-none cursor-pointer p-2 rounded-full hover:bg-gray-100"
+        className="relative focus:outline-none cursor-pointer p-2 rounded-xl hover:bg-slate-100 transition"
         aria-label="Alertas de prazos"
+        aria-expanded={aberto}
       >
-        <Bell className={`w-6 h-6 ${aberto ? 'text-blue-800' : 'text-gray-700'}`} />
+        <Bell className={`w-5 h-5 ${aberto ? 'text-brand-700' : 'text-ink-secondary'}`} />
         {alertas.length > 0 && (
-          <span className="absolute top-1 right-1 bg-red-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+          <span className="absolute top-0.5 right-0.5 bg-danger text-white text-[10px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
             {alertas.length}
           </span>
         )}
       </button>
 
-      {aberto && (
-        <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-200 p-4 z-50">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-bold text-gray-800">Prazos próximos (7 dias)</h3>
-            <button
-              type="button"
-              onClick={() => setAberto(false)}
-              className="text-xs text-gray-500 hover:text-gray-800 cursor-pointer"
-            >
-              Fechar
-            </button>
-          </div>
-          {alertas.length === 0 ? (
-            <p className="text-xs text-gray-500 py-2">
-              Nenhum edital marcado com prazo próximo.
-            </p>
-          ) : (
-            <ul className="space-y-2 max-h-60 overflow-y-auto">
-              {alertas.map((alerta) => (
-                <li key={alerta._id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAberto(false);
-                      navigate(`/editais/${alerta._id}`);
-                    }}
-                    className="w-full text-left p-2 rounded-md hover:bg-blue-50 transition cursor-pointer border border-gray-100"
-                  >
-                    <p className="text-xs font-semibold text-blue-900 line-clamp-1">{alerta.nome}</p>
-                    <p className="text-[11px] text-gray-600">
-                      Encerra em {new Date(alerta.periodoInscricao.fim).toLocaleDateString()}
-                    </p>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <AnimatePresence>
+        {aberto && (
+          <motion.div
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
+            className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50"
+          >
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+              <h3 className="font-display text-sm font-bold text-ink">Prazos próximos (7 dias)</h3>
+              <button
+                type="button"
+                aria-label="Fechar alertas"
+                onClick={() => setAberto(false)}
+                className="text-ink-muted hover:text-ink p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {alertas.length === 0 ? (
+              <p className="text-xs text-ink-muted py-3 text-center">
+                Nenhum edital acompanhado encerra nos próximos 7 dias.
+              </p>
+            ) : (
+              <ul className="space-y-2 max-h-64 overflow-y-auto">
+                {alertas.map((alerta) => (
+                  <li key={alerta._id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAberto(false);
+                        navigate(`/editais/${alerta._id}`);
+                      }}
+                      className="w-full text-left p-2.5 rounded-xl hover:bg-brand-50 transition cursor-pointer border border-slate-100"
+                    >
+                      <p className="text-xs font-semibold text-brand-900 line-clamp-1">{alerta.nome}</p>
+                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-warning">
+                        <Calendar className="w-3 h-3" />
+                        Encerra em {new Date(alerta.periodoInscricao.fim).toLocaleDateString('pt-BR')}
+                      </p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
