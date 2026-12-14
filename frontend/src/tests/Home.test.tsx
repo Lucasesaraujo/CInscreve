@@ -1,15 +1,17 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Home from '../pages/Home';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { AuthProvider } from '../contexts/AuthContext';
 import { EditalProvider } from '../contexts/EditalContext';
+import { ToastProvider } from '../contexts/ToastContext';
 
 const navigateMock = vi.fn();
 
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   return {
     ...actual,
     useNavigate: () => navigateMock,
@@ -30,6 +32,8 @@ vi.mock('../services/apiEditais', () => ({
           organizacao: 'ONG Exemplo',
           descricao: 'Descrição teste',
           categoria: 'Cultura',
+          validado: false,
+          periodoInscricao: { inicio: '2025-01-01', fim: '2025-02-01' },
         },
         {
           _id: '2',
@@ -37,8 +41,13 @@ vi.mock('../services/apiEditais', () => ({
           organizacao: 'Instituto Modelo',
           descricao: 'Outro edital relevante',
           categoria: 'Educação',
+          validado: false,
+          periodoInscricao: { inicio: '2025-01-01', fim: '2025-02-01' },
         },
       ],
+      total: 2,
+      paginaAtual: 1,
+      totalPaginas: 1,
     }),
   toggleFavoritoEdital: vi.fn(),
 }));
@@ -46,14 +55,21 @@ vi.mock('../services/apiEditais', () => ({
 describe('Página: Home', () => {
   beforeEach(async () => {
     navigateMock.mockReset();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <AuthProvider>
-          <EditalProvider>
-            <Home />
-          </EditalProvider>
-        </AuthProvider>
-      </MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/']}>
+          <AuthProvider>
+            <EditalProvider>
+              <ToastProvider>
+                <Home />
+              </ToastProvider>
+            </EditalProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
     );
     await screen.findByText(/edital simulado 1/i);
   });

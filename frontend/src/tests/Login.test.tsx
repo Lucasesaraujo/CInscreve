@@ -7,7 +7,7 @@ import { AuthProvider } from '../contexts/AuthContext';
 const navigateMock = vi.fn();
 
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   return {
     ...actual,
     useNavigate: () => navigateMock,
@@ -17,16 +17,17 @@ vi.mock('react-router-dom', async () => {
 const mockGetUserData = vi.fn(() => Promise.resolve(null));
 
 vi.mock('../services/apiUser', () => ({
-  getUserData: (...args) => mockGetUserData(...args),
+  getUserData: () => mockGetUserData(),
 }));
 
-globalThis.fetch = vi.fn();
+const fetchMock = vi.fn();
+globalThis.fetch = fetchMock as unknown as typeof fetch;
 
 describe('Página: Login', () => {
   beforeEach(async () => {
     localStorage.clear();
     navigateMock.mockReset();
-    globalThis.fetch.mockReset();
+    fetchMock.mockReset();
     mockGetUserData.mockClear();
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -46,7 +47,7 @@ describe('Página: Login', () => {
         screen.getByText(/erro ao fazer login, verifique email e senha!/i)
       ).toBeInTheDocument()
     );
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('preenche campos de email e senha', () => {
@@ -62,7 +63,7 @@ describe('Página: Login', () => {
   });
 
   test('mostra alerta após falha no login e remove ao clicar no fechar', async () => {
-    globalThis.fetch.mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: false,
       json: () => Promise.resolve({ erro: 'Credenciais inválidas' }),
     });
@@ -101,9 +102,9 @@ describe('Página: Login', () => {
   });
 
   test('realiza login com sucesso, salva email e redireciona uma vez', async () => {
-    globalThis.fetch.mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ usuario: { email: 'usuario@valido.com', favoritos: [] } }),
+      json: () => Promise.resolve({ usuario: { _id: 'u1', email: 'usuario@valido.com', favoritos: [] } }),
     });
 
     fireEvent.change(screen.getByPlaceholderText(/email/i), {

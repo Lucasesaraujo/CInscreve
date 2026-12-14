@@ -1,17 +1,18 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
-const {
+import request from 'supertest';
+import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+import {
   connectTestDB,
   disconnectTestDB,
   clearTestDB,
   createUserAndToken,
-} = require('./testHelper');
-const app = require('../app');
-const Token = require('../models/token');
-const Edital = require('../models/edital');
+} from './testHelper';
+import app from '../src/app';
+import Token from '../src/models/token';
+import Edital, { type IEdital } from '../src/models/edital';
+import { hashToken } from '../src/utils/tokenCrypto';
 
-let edital1;
+let edital1: IEdital;
 
 beforeAll(async () => {
   await connectTestDB();
@@ -36,8 +37,18 @@ afterAll(async () => {
   await disconnectTestDB();
 }, 30000);
 
-describe('User Session Flow', () => {
-  it('should execute full authenticated session flow: me, create, favorite, notify, refresh, and logout', async () => {
+describe('User Session Flow & Token Rotation', () => {
+  it('should store only hashed tokens in MongoDB (never raw tokens)', async () => {
+    const authData = await createUserAndToken('hashed_token_user');
+    const tokenDoc = await Token.findOne({ userId: authData.user._id });
+
+    expect(tokenDoc).not.toBeNull();
+    expect(tokenDoc?.accessTokenHash).not.toBe(authData.accessToken);
+    expect(tokenDoc?.refreshTokenHash).not.toBe(authData.refreshToken);
+    expect(tokenDoc?.accessTokenHash).toBe(hashToken(authData.accessToken));
+  });
+
+  it('should execute full session flow with refresh token rotation and reuse detection', async () => {
     const authData = await createUserAndToken('session_flow_user');
 
     // 1. /api/auth/me
@@ -49,20 +60,20 @@ describe('User Session Flow', () => {
 
     // 2. Toggle favorite on/off
     const resFavOn = await request(app)
-      .patch(`/user/favoritar/${edital1._id}`)
+      .patch(`/user/favoritar/${edital1._id.toString()}`)
       .set('Cookie', authData.cookies);
     expect(resFavOn.status).toBe(200);
     expect(resFavOn.body.favoritos).toHaveLength(1);
 
     const resFavOff = await request(app)
-      .patch(`/user/favoritar/${edital1._id}`)
+      .patch(`/user/favoritar/${edital1._id.toString()}`)
       .set('Cookie', authData.cookies);
     expect(resFavOff.status).toBe(200);
     expect(resFavOff.body.favoritos).toHaveLength(0);
 
     // 3. Toggle notification on
     const resNotif = await request(app)
-      .patch(`/user/notificar/${edital1._id}`)
+      .patch(`/user/notificar/${edital1._id.toString()}`)
       .set('Cookie', authData.cookies);
     expect(resNotif.status).toBe(200);
     expect(resNotif.body.notificacoes).toHaveLength(1);
@@ -90,40 +101,49 @@ describe('User Session Flow', () => {
     expect(resSugeridos.status).toBe(200);
     expect(resSugeridos.body.sugeridos).toHaveLength(1);
 
-    // 5. Refresh access token
+    // 5. Refresh rotates both accessToken and refreshToken
     const resRefresh = await request(app)
       .post('/api/auth/refresh')
       .set('Cookie', authData.cookies);
     expect(resRefresh.status).toBe(200);
-    const setCookieHeader = resRefresh.headers['set-cookie'];
+    const setCookieHeader = resRefresh.headers['set-cookie'] as unknown as string[];
     expect(setCookieHeader).toBeDefined();
-    const refreshedAccessCookie = setCookieHeader.find((c) => c.startsWith('accessToken=')).split(';')[0];
+    const newAccessCookie = setCookieHeader.find((c) => c.startsWith('accessToken='))?.split(';')[0] ?? '';
+    const newRefreshCookie = setCookieHeader.find((c) => c.startsWith('refreshToken='))?.split(';')[0] ?? '';
+    expect(newAccessCookie).toBeTruthy();
+    expect(newRefreshCookie).toBeTruthy();
 
-    // 6. Logout revokes token
+    // 6. Logout revokes new token
     const resLogout = await request(app)
       .post('/api/auth/logout')
-      .set('Cookie', [refreshedAccessCookie]);
+      .set('Cookie', [newAccessCookie]);
     expect(resLogout.status).toBe(200);
 
-    // 7. Revoked token is rejected
-    const resAfterLogout = await request(app)
-      .get('/user/favoritos')
-      .set('Cookie', [refreshedAccessCookie]);
-    expect(resAfterLogout.status).toBe(403);
+    // 7. Reusing old refresh token triggers family revocation (403)
+    const resReuse = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', authData.cookies);
+    expect(resReuse.status).toBe(403);
+    expect(resReuse.body.erro).toContain('Reuso');
+
+    const remainingTokens = await Token.countDocuments({ tokenFamily: authData.tokenFamily });
+    expect(remainingTokens).toBe(0);
   });
 
   it('should reject an expired JWT accessToken even if Token.expiraEm in DB is in the future', async () => {
     const authData = await createUserAndToken('expired_jwt_user');
     const expiredAccessToken = jwt.sign(
       { id: authData.user._id.toString(), email: authData.user.email },
-      process.env.JWT_SECRET,
+      process.env.JWT_SECRET!,
       { expiresIn: -10 }
     );
 
     await Token.create({
       userId: authData.user._id,
-      accessToken: expiredAccessToken,
-      refreshToken: `${authData.refreshToken}_expired_case`,
+      accessTokenHash: hashToken(expiredAccessToken),
+      refreshTokenHash: hashToken(`${authData.refreshToken}_expired_case`),
+      tokenFamily: `${authData.tokenFamily}_expired`,
+      revoked: false,
       dispositivo: 'jest-expired',
       ip: '127.0.0.1',
       expiraEm: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),

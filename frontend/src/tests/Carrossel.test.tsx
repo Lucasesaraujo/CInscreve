@@ -3,8 +3,9 @@ import { render, screen } from '@testing-library/react';
 import Carrossel from '../components/Carrossel';
 import { describe, test, expect } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import type { CardProps } from '../types/models';
 
-const listaEditais = [
+const listaEditais: CardProps[] = [
   {
     _id: '1',
     titulo: 'Edital A',

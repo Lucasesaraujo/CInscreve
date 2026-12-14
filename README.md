@@ -1,37 +1,31 @@
 # CInscreve
 
-O **CInscreve** é uma plataforma para **captação e validação colaborativa de editais**, permitindo que organizações encontrem, filtrem, sugiram, validem e favoritem oportunidades relevantes.
+O **CInscreve** é uma plataforma fullstack em **TypeScript** para **captação, validação colaborativa e acompanhamento de editais**.
 
 ---
 
 ## Arquitetura do Projeto
 
-- **Frontend (React + Vite + Tailwind CSS v4)**
-  - SPA modular com rotas protegidas (`PrivateRoute`) e contextos (`AuthContext`, `EditalContext`)
-  - Consumo da API REST com `fetch` e cookies de sessão (`credentials: 'include'`)
-  - Carrosséis, busca por nome/categoria, sugestão e validação comunitária de editais
+- **Frontend (React 19 + TypeScript + Vite + TanStack Query + Tailwind CSS v4)**
+  - SPA modular com rotas protegidas (`PrivateRoute`), `ErrorBoundary`, skeletons e toasts centralizados
+  - Busca server-side com debounce e paginação via TanStack Query
+  - CRUD completo para autores/admins, toggle de favoritos e alertas de prazo próximo
+  - Reverse proxy same-origin via Nginx no Docker (`/api/`, `/editais`, `/user`, `/health`)
 
-- **Backend (Node.js + Express 5 + MongoDB / Mongoose)**
+- **Backend (Node.js 22 + Express 5 + TypeScript + MongoDB/Mongoose + Zod)**
   - API RESTful em camadas (`routes → controllers → services → models`)
-  - Autenticação com **JWT** (`accessToken` + `refreshToken`) em cookies `HttpOnly`
-  - Hardening com `helmet`, CORS configurável, validação de URLs e `express-rate-limit`
-  - Testes automatizados com **Jest + Supertest** (com suporte a `mongodb-memory-server`)
-
----
-
-## Tecnologias Utilizadas
-
-- **Frontend:** React 19, Vite 6, React Router DOM 7, Tailwind CSS 4, Lucide React, Vitest + Testing Library
-- **Backend:** Node.js 22, Express 5, Mongoose 8, JSON Web Token, Helmet, Axios, Winston, Jest + Supertest
+  - Autenticação via cookies `HttpOnly` com **hashes SHA-256** e **Refresh Token Rotation** (detecção de reuso)
+  - Validação declarativa com **Zod**, proteção CSRF por origem, `helmet`, `express-rate-limit` e **RBAC** (`user` / `admin` para moderação)
+  - Documentação **OpenAPI / Swagger** em `/api/docs` e healthcheck em `/health`
+  - Logs estruturados com `requestId` e graceful shutdown
 
 ---
 
 ## Variáveis de Ambiente
 
-Copie os arquivos de exemplo antes de rodar localmente:
-
-- Backend: `backend/.env.example` → `backend/.env`
-- Frontend: `frontend/.env.example` → `frontend/.env`
+- Backend: copie `backend/.env.example` para `backend/.env`.
+  - Para desenvolvimento local sem API externa, defina `ENABLE_DEV_AUTH=true` (habilita `ong1@gmail.com` / `123456` e `admin@cinscreve.org` / `admin123` fora de produção).
+- Frontend: copie `frontend/.env.example` para `frontend/.env`.
 
 ---
 
@@ -41,6 +35,7 @@ Copie os arquivos de exemplo antes de rodar localmente:
 ```bash
 cd backend
 npm ci
+npm run seed
 npm run dev
 ```
 
@@ -58,18 +53,22 @@ docker compose up --build -d
 
 ---
 
-## Testes e Qualidade
+## Qualidade, Typecheck e Testes
 
 ### Backend
 ```bash
 cd backend
-npm test
+npm run lint
+npm run typecheck
+npm run build
+npm test -- --coverage
 ```
 
 ### Frontend
 ```bash
 cd frontend
 npm run lint
-npx vitest run
+npm run typecheck
+npx vitest run --coverage
 npm run build
 ```

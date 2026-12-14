@@ -1,14 +1,15 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const {
+import request from 'supertest';
+import mongoose from 'mongoose';
+import {
   connectTestDB,
   disconnectTestDB,
   clearTestDB,
   createUserAndToken,
-} = require('./testHelper');
-const app = require('../app');
+  type TestAuthData,
+} from './testHelper';
+import app from '../src/app';
 
-let authData;
+let authData: TestAuthData;
 
 beforeAll(async () => {
   await connectTestDB();
@@ -51,6 +52,25 @@ describe('POST /editais', () => {
     expect(response.body.imagem[0]).toBe('/assets/default_covers/cultura.webp');
   });
 
+  it('should reject untrusted Origin header on mutating request with cookies (CSRF)', async () => {
+    const response = await request(app)
+      .post('/editais')
+      .set('Cookie', authData.cookies)
+      .set('Origin', 'https://evil-site.example.com')
+      .send({
+        nome: 'CSRF Attempt',
+        categoria: 'Cultura',
+        organizacao: 'Evil Org',
+        descricao: 'Desc',
+        periodoInscricao: {
+          inicio: '2025-01-01T00:00:00Z',
+          fim: '2025-02-01T23:59:59Z',
+        },
+      });
+
+    expect(response.status).toBe(403);
+  });
+
   it('should fail to create edital without authentication', async () => {
     const response = await request(app)
       .post('/editais')
@@ -70,7 +90,7 @@ describe('POST /editais', () => {
     expect(response.body).toHaveProperty('erro', 'Token não fornecido');
   });
 
-  it('should fail with 400 when required fields are missing', async () => {
+  it('should fail with structured Zod 400 when required fields are missing', async () => {
     const response = await request(app)
       .post('/editais')
       .set('Cookie', authData.cookies)
@@ -86,6 +106,7 @@ describe('POST /editais', () => {
       });
 
     expect(response.status).toBe(400);
+    expect(Array.isArray(response.body.detalhes)).toBe(true);
   });
 
   it('should fail with 400 if end date is before start date', async () => {

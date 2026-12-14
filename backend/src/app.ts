@@ -27,19 +27,16 @@ app.use(
 
 app.use(
   cors({
-    origin: (_origin, callback) => callback(null, true),
+    origin: (origin, callback) => {
+      if (!origin || getCorsOrigins().includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     credentials: true,
   })
 );
-
-// Restringe origens explicitamente via CORS quando origin está presente
-app.use((req, res, next) => {
-  const origin = req.header('origin');
-  if (origin && !getCorsOrigins().includes(origin)) {
-    res.removeHeader('Access-Control-Allow-Origin');
-  }
-  next();
-});
 
 app.use('/assets', express.static(path.resolve(__dirname, '..', 'assets')));
 

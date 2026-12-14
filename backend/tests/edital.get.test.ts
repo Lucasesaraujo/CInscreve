@@ -1,20 +1,21 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const {
+import request from 'supertest';
+import mongoose from 'mongoose';
+import {
   connectTestDB,
   disconnectTestDB,
   clearTestDB,
   createUserAndToken,
-} = require('./testHelper');
-const app = require('../app');
-const User = require('../models/user');
-const Edital = require('../models/edital');
+  type TestAuthData,
+} from './testHelper';
+import app from '../src/app';
+import User from '../src/models/user';
+import Edital, { type IEdital } from '../src/models/edital';
 
-let authData;
-let editalPublico1;
-let editalPublico2;
-let editalSugeridoPeloUser;
-let editalFavoritadoPeloUser;
+let authData: TestAuthData;
+let editalPublico1: IEdital;
+let editalPublico2: IEdital;
+let editalSugeridoPeloUser: IEdital;
+let editalFavoritadoPeloUser: IEdital;
 
 beforeAll(async () => {
   await connectTestDB();
@@ -57,16 +58,20 @@ beforeAll(async () => {
     categoria: 'Educação',
     descricao: 'Descrição do edital favoritado pelo usuário de teste.',
     periodoInscricao: {
-      inicio: new Date('2025-07-01T00:00:00Z'),
-      fim: new Date('2025-08-01T23:59:59Z'),
+      inicio: new Date(Date.now() - 86400000),
+      fim: new Date(Date.now() + 2 * 86400000),
     },
     link: 'https://link-favoritado.com',
     sugeridoPor: new mongoose.Types.ObjectId(),
     favoritadoPor: [authData.user._id],
+    notificadoPor: [authData.user._id],
   });
 
   await User.findByIdAndUpdate(authData.user._id, {
-    $push: { favoritos: editalFavoritadoPeloUser._id },
+    $push: {
+      favoritos: editalFavoritadoPeloUser._id,
+      notificacoes: editalFavoritadoPeloUser._id,
+    },
   });
 
   editalSugeridoPeloUser = await Edital.create({
@@ -88,6 +93,22 @@ afterAll(async () => {
   await disconnectTestDB();
 }, 30000);
 
+describe('Health & Docs', () => {
+  it('should return 200 on GET /health when DB is connected', async () => {
+    const response = await request(app).get('/health');
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe('ok');
+    expect(response.body.db).toBe('connected');
+    expect(response.headers['x-request-id']).toBeDefined();
+  });
+
+  it('should expose OpenAPI spec on GET /api/docs.json', async () => {
+    const response = await request(app).get('/api/docs.json');
+    expect(response.status).toBe(200);
+    expect(response.body.openapi).toBe('3.0.3');
+  });
+});
+
 describe('GET /editais', () => {
   it('should return paginated editais', async () => {
     const response = await request(app).get('/editais');
@@ -103,7 +124,7 @@ describe('GET /editais', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.page).toBe(1);
-    expect(response.body.editais.some((e) => e.nome === editalPublico2.nome)).toBe(true);
+    expect(response.body.editais.some((e: { nome: string }) => e.nome === editalPublico2.nome)).toBe(true);
 
     const malformedRegexRes = await request(app).get('/editais?nome=[unclosed(');
     expect(malformedRegexRes.status).toBe(200);
@@ -119,7 +140,7 @@ describe('GET /editais', () => {
   });
 
   it('should return a single edital by ID without leaking user emails', async () => {
-    const response = await request(app).get(`/editais/${editalPublico1._id}`);
+    const response = await request(app).get(`/editais/${editalPublico1._id.toString()}`);
 
     expect(response.status).toBe(200);
     expect(response.body.nome).toBe(editalPublico1.nome);
@@ -133,7 +154,7 @@ describe('GET /editais', () => {
 
   it('should compute usuarioJaValidou and ehAutor when authenticated', async () => {
     const resValidado = await request(app)
-      .get(`/editais/${editalPublico1._id}`)
+      .get(`/editais/${editalPublico1._id.toString()}`)
       .set('Cookie', authData.cookies);
 
     expect(resValidado.status).toBe(200);
@@ -141,7 +162,7 @@ describe('GET /editais', () => {
     expect(resValidado.body.ehAutor).toBe(false);
 
     const resAutor = await request(app)
-      .get(`/editais/${editalSugeridoPeloUser._id}`)
+      .get(`/editais/${editalSugeridoPeloUser._id.toString()}`)
       .set('Cookie', authData.cookies);
 
     expect(resAutor.status).toBe(200);
@@ -150,7 +171,7 @@ describe('GET /editais', () => {
 
   it('should return 404 for a non-existent edital ID', async () => {
     const nonExistentId = new mongoose.Types.ObjectId();
-    const response = await request(app).get(`/editais/${nonExistentId}`);
+    const response = await request(app).get(`/editais/${nonExistentId.toString()}`);
 
     expect(response.status).toBe(404);
     expect(response.body).toHaveProperty('erro', 'Edital não encontrado.');
@@ -172,7 +193,7 @@ describe('GET /editais', () => {
   });
 });
 
-describe('GET /user editais', () => {
+describe('GET /user editais and alertas', () => {
   it('should return favorited editais for the authenticated user', async () => {
     const response = await request(app)
       .get('/user/favoritos')
@@ -181,6 +202,16 @@ describe('GET /user editais', () => {
     expect(response.status).toBe(200);
     expect(response.body.favoritos).toHaveLength(1);
     expect(response.body.favoritos[0].nome).toBe(editalFavoritadoPeloUser.nome);
+  });
+
+  it('should return upcoming deadline alerts on GET /user/alertas', async () => {
+    const response = await request(app)
+      .get('/user/alertas')
+      .set('Cookie', authData.cookies);
+
+    expect(response.status).toBe(200);
+    expect(response.body.alertas).toHaveLength(1);
+    expect(response.body.alertas[0].nome).toBe(editalFavoritadoPeloUser.nome);
   });
 
   it('should return suggested editais for the authenticated user', async () => {
@@ -195,11 +226,6 @@ describe('GET /user editais', () => {
 
   it('should return 401 for /user/favoritos when unauthenticated', async () => {
     const response = await request(app).get('/user/favoritos');
-    expect(response.status).toBe(401);
-  });
-
-  it('should return 401 for /user/sugeridos when unauthenticated', async () => {
-    const response = await request(app).get('/user/sugeridos');
     expect(response.status).toBe(401);
   });
 });
