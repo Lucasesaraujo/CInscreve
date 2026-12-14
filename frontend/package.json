@@ -13,7 +13,7 @@
     "test": "vitest"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.1.10",
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.7",
     "framer-motion": "^15.0.2",
     "lucide-react": "^0.522.0",
