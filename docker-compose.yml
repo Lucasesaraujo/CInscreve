@@ -7,6 +7,8 @@ services:
       - "3002:3002"
     env_file:
       - ./backend/.env
+    environment:
+      - CORS_ORIGINS=http://localhost:5002
     networks:
       - cinscreve-network
 
@@ -14,7 +16,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:3002
+        VITE_API_URL: ""
     container_name: frontend_cinscreve
     restart: unless-stopped
     ports:

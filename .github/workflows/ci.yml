@@ -12,7 +12,7 @@ on:
 
 jobs:
   backend:
-    name: Backend Tests
+    name: Backend Lint, Typecheck, Build & Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -30,16 +30,28 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
-      - name: Run Backend Tests
+      - name: Lint Backend
         working-directory: ./backend
-        run: npm test
+        run: npm run lint
+
+      - name: Typecheck Backend
+        working-directory: ./backend
+        run: npm run typecheck
+
+      - name: Build Backend
+        working-directory: ./backend
+        run: npm run build
+
+      - name: Run Backend Tests with Coverage
+        working-directory: ./backend
+        run: npm test -- --coverage
         env:
           NODE_ENV: test
           JWT_SECRET: ci-test-jwt-secret
           JWT_REFRESH_SECRET: ci-test-refresh-secret
 
   frontend:
-    name: Frontend Lint, Tests & Build
+    name: Frontend Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
 
     steps:
@@ -61,9 +73,13 @@ jobs:
         working-directory: ./frontend
         run: npm run lint
 
-      - name: Run Frontend Tests
+      - name: Typecheck Frontend
         working-directory: ./frontend
-        run: npx vitest run
+        run: npm run typecheck
+
+      - name: Run Frontend Tests with Coverage
+        working-directory: ./frontend
+        run: npx vitest run --coverage
 
       - name: Build Frontend
         working-directory: ./frontend
