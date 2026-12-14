@@ -87,7 +87,7 @@ async function autenticarComProvedor(
   const resposta = await axios.post<ExternalAuthResponse>(
     authUrl,
     { email, password },
-    { headers: { 'Content-Type': 'application/json' } }
+    { headers: { 'Content-Type': 'application/json' }, timeout: 5000 }
   );
 
   return { external: resposta.data };
@@ -214,16 +214,20 @@ export async function renewTokenService(refreshToken?: string): Promise<TokenPai
   }
 
   const refreshHash = hashToken(refreshToken);
-  const tokenDB = await Token.findOne({ refreshTokenHash: refreshHash });
+  const tokenDB = await Token.findOneAndUpdate(
+    { refreshTokenHash: refreshHash, revoked: false },
+    { $set: { revoked: true } },
+    { new: false }
+  );
 
   if (!tokenDB) {
+    const existing = await Token.findOne({ refreshTokenHash: refreshHash });
+    if (existing?.revoked) {
+      await Token.deleteMany({ tokenFamily: existing.tokenFamily });
+      logger.warn(`Reuso de Refresh Token detectado na família ${existing.tokenFamily}. Sessão revogada.`);
+      throw createHttpError('Reuso de Refresh Token detectado. Sessão revogada.', 403);
+    }
     throw createHttpError('Refresh Token inválido ou expirado no banco de dados', 403);
-  }
-
-  if (tokenDB.revoked) {
-    await Token.deleteMany({ tokenFamily: tokenDB.tokenFamily });
-    logger.warn(`Reuso de Refresh Token detectado na família ${tokenDB.tokenFamily}. Sessão revogada.`);
-    throw createHttpError('Reuso de Refresh Token detectado. Sessão revogada.', 403);
   }
 
   if (tokenDB.expiraEm < new Date()) {
@@ -252,9 +256,6 @@ export async function renewTokenService(refreshToken?: string): Promise<TokenPai
     id: usuario._id.toString(),
     email: usuario.email,
   });
-
-  tokenDB.revoked = true;
-  await tokenDB.save();
 
   await Token.create({
     userId: usuario._id,

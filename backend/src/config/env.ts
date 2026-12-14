@@ -20,7 +20,19 @@ export const env = {
     : ['http://localhost:5002'],
   reportThreshold: Number.parseInt(process.env.REPORT_THRESHOLD || '5', 10) || 5,
   enableDevAuth: process.env.ENABLE_DEV_AUTH === 'true',
+  enableSwagger: process.env.ENABLE_SWAGGER === 'true',
 };
+
+export function validateProductionEnv(): void {
+  if (process.env.NODE_ENV !== 'production') return;
+
+  const requiredVars = ['MONGO_URI', 'JWT_SECRET', 'JWT_REFRESH_SECRET'];
+  const missing = requiredVars.filter((key) => !process.env[key]?.trim());
+
+  if (missing.length > 0) {
+    throw new Error(`Variáveis obrigatórias ausentes em produção: ${missing.join(', ')}`);
+  }
+}
 
 export function getJwtSecret(): string {
   return process.env.JWT_SECRET || env.jwtSecret;

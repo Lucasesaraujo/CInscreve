@@ -105,9 +105,5 @@ const EditalSchema = new Schema<IEdital>(
 EditalSchema.index({ status: 1, validado: 1, createdAt: -1 });
 EditalSchema.index({ categoria: 1 });
 EditalSchema.index({ sugeridoPor: 1 });
-EditalSchema.index(
-  { nome: 'text', organizacao: 'text', descricao: 'text' },
-  { default_language: 'portuguese' }
-);
 
 export default mongoose.model<IEdital>('Edital', EditalSchema, 'editais');

@@ -1,5 +1,3 @@
-import type { EditalStatus } from '../types/domain';
-
 export interface EditalQueryParams {
   nome?: string;
   organizacao?: string;
@@ -7,7 +5,6 @@ export interface EditalQueryParams {
   dataInicio?: string;
   dataFim?: string;
   area?: string;
-  status?: EditalStatus;
   page?: string;
   limit?: string;
   sortBy?: string;
@@ -22,12 +19,15 @@ function escapeRegex(value: string): string {
 }
 
 export function construirFiltroEditais(query: EditalQueryParams): Record<string, unknown> {
-  const { nome, organizacao, validado, dataInicio, dataFim, area, status } = query;
+  const { nome, organizacao, validado, dataInicio, dataFim, area } = query;
   const filtro: Record<string, unknown> = {
-    status: status || 'ativo',
+    status: 'ativo',
   };
 
-  if (nome) filtro.nome = new RegExp(escapeRegex(nome), 'i');
+  if (nome) {
+    const regex = new RegExp(escapeRegex(nome), 'i');
+    filtro.$or = [{ nome: regex }, { organizacao: regex }, { descricao: regex }];
+  }
   if (organizacao) filtro.organizacao = new RegExp(escapeRegex(organizacao), 'i');
   if (validado !== undefined) filtro.validado = validado === 'true';
   if (area) filtro.categoria = area;

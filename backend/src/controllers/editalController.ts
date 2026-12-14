@@ -35,7 +35,11 @@ export async function buscarEdital(
   next: NextFunction
 ): Promise<void> {
   try {
-    const edital = await buscarEditalByIdService(String(req.params.id), req.usuario?.id);
+    const edital = await buscarEditalByIdService(
+      String(req.params.id),
+      req.usuario?.id,
+      req.usuario?.role
+    );
 
     if (!edital) {
       next(createHttpError('Edital não encontrado.', 404));

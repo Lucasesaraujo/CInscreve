@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import mongoose from 'mongoose';
 import swaggerUi from 'swagger-ui-express';
 import logger from './config/logger';
-import { getCorsOrigins } from './config/env';
+import { env, getCorsOrigins } from './config/env';
 import { swaggerSpec } from './config/swagger';
 import { requestIdMiddleware } from './middlewares/requestId';
 import { csrfProtection } from './middlewares/csrfProtection';
@@ -21,7 +21,6 @@ app.use(requestIdMiddleware);
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
-    contentSecurityPolicy: false,
   })
 );
 
@@ -53,14 +52,28 @@ app.get('/health', (_req, res) => {
   });
 });
 
-app.get('/api/docs.json', (_req, res) => {
-  res.json(swaggerSpec);
-});
-app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+if (!env.isProduction || env.enableSwagger) {
+  app.get('/api/docs.json', (_req, res) => {
+    res.json(swaggerSpec);
+  });
+  app.use(
+    '/api/docs',
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false,
+    }),
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec)
+  );
+}
 
+app.use('/api/editais', editalRoutes);
+app.use('/api/user', userRoutes);
+app.use('/api/auth', authRoutes);
+
+// Aliases legados para compatibilidade retroativa
 app.use('/editais', editalRoutes);
 app.use('/user', userRoutes);
-app.use('/api/auth', authRoutes);
 
 interface AppError extends Error {
   status?: number;
