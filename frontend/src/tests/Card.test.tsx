@@ -89,7 +89,7 @@ describe('Componente: Card', () => {
       </MemoryRouter>
     );
     const iconeFavorito = screen.getByLabelText(/favoritar/i).querySelector('svg');
-    expect(iconeFavorito).toHaveClass('text-red-500');
+    expect(iconeFavorito).toHaveClass('text-danger');
     expect(iconeFavorito).toHaveAttribute('fill', 'currentColor');
   });
 });

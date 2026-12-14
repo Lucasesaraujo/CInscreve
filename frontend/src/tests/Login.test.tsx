@@ -1,8 +1,7 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import Login from '../pages/Login';
-import { MemoryRouter } from 'react-router-dom';
 import { vi, describe, test, expect, beforeEach } from 'vitest';
-import { AuthProvider } from '../contexts/AuthContext';
+import { renderWithProviders } from './testUtils';
 
 const navigateMock = vi.fn();
 
@@ -29,13 +28,10 @@ describe('Página: Login', () => {
     navigateMock.mockReset();
     fetchMock.mockReset();
     mockGetUserData.mockClear();
-    render(
-      <MemoryRouter initialEntries={['/login']}>
-        <AuthProvider>
-          <Login />
-        </AuthProvider>
-      </MemoryRouter>
-    );
+    renderWithProviders(<Login />, {
+      initialEntries: ['/login'],
+      withToast: false,
+    });
     await waitFor(() => expect(mockGetUserData).toHaveBeenCalled());
   });
 
@@ -120,5 +116,16 @@ describe('Página: Login', () => {
     await waitFor(() => expect(navigateMock).toHaveBeenCalledTimes(1));
     expect(navigateMock).toHaveBeenCalledWith('/');
     expect(localStorage.getItem('lembrarEmail')).toBe('usuario@valido.com');
+  });
+
+  test('alterna visibilidade da senha ao clicar no botão de mostrar/ocultar', () => {
+    const senhaInput = screen.getByPlaceholderText(/senha/i);
+    expect(senhaInput).toHaveAttribute('type', 'password');
+
+    fireEvent.click(screen.getByRole('button', { name: /mostrar senha/i }));
+    expect(senhaInput).toHaveAttribute('type', 'text');
+
+    fireEvent.click(screen.getByRole('button', { name: /ocultar senha/i }));
+    expect(senhaInput).toHaveAttribute('type', 'password');
   });
 });
